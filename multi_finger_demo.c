@@ -1,11 +1,12 @@
-
 /* %%writefile multi_finger_demo.c */
+
 /**
  * @file multi_finger_demo.c
  * @brief 5-Finger (80-Channel) Dexterous Hand Multi-Cluster Spinal Kernel & Orchestrator Demo
  *
- * @note [KR] 5개 손가락(각 16채널 = 총 80채널)이 독립된 3D 척수 반사 그리드로 동작하며,
- *       상위 오케스트라가 각 손가락의 결함 격리 및 미끄러짐 상태를 종합해 협응 파지 토크를 조율합니다.
+ * @details Executes five independent 16-channel 3D spinal reflex clusters (80 nodes total)
+ *          under a non-invasive high-level hand orchestrator that redistributes cooperative
+ *          grip torque when individual fingers suffer sensor degradation.
  *
  * Compile & Run:
  *   gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_bench
@@ -22,12 +23,12 @@
 #define NUM_FINGERS        5
 #define RING_COUNT         4
 #define SECT_COUNT         4
-#define SENSORS_PER_FINGER (RING_COUNT * SECT_COUNT) /* 손가락당 16채널 */
-#define TOTAL_SENSORS      (NUM_FINGERS * SENSORS_PER_FINGER) /* 총 80채널 */
+#define SENSORS_PER_FINGER (RING_COUNT * SECT_COUNT)          /* 16 channels per finger */
+#define TOTAL_SENSORS      (NUM_FINGERS * SENSORS_PER_FINGER) /* 80 total channels */
 
 #define PI_VAL             3.14159265358979323846
 
-/* 손가락별 물리적 규격 (엄지, 검지, 중지, 약지, 소지) */
+/* Anatomical geometry parameters per finger (Thumb, Index, Middle, Ring, Pinky) */
 static const char* FINGER_NAMES[NUM_FINGERS] = {
     "Thumb ", "Index ", "Middle", "Ring  ", "Pinky "
 };
@@ -40,7 +41,7 @@ static const double FINGER_PITCH_MM[NUM_FINGERS] = {
     7.0, 8.0, 8.5, 8.0, 6.5
 };
 
-/* 손가락별 기본 파지 토크 및 최대 안전 한계 (Nm) */
+/* Nominal baseline grip torque and actuator upper limits per finger (Nm) */
 static const double FINGER_BASE_TORQUE[NUM_FINGERS] = {
     2.20, 1.50, 1.50, 1.20, 0.90
 };
@@ -49,7 +50,7 @@ static const double FINGER_MAX_TORQUE[NUM_FINGERS] = {
     6.00, 4.50, 4.50, 3.80, 3.00
 };
 
-/* 손가락별 3D ROM 기하학 테이블 및 런타임 상태 구조체 */
+/* Per-finger 3D topological geometry table and lock-free runtime state */
 typedef struct {
     MeshTopo3D_ROM       topo_rom[SENSORS_PER_FINGER];
     TactileCell32        cells[SENSORS_PER_FINGER];
@@ -61,15 +62,19 @@ typedef struct {
     bool                 is_degraded;
 } FingerCluster;
 
-/* 상위 비침습적 멀티 핑거 오케스트라 상태 */
+/* High-level non-invasive multi-finger coordinator state */
 typedef struct {
     double   hand_total_torque_nm;
     double   max_hand_slip_score;
     uint32_t total_alive_channels;
     uint32_t degraded_finger_mask;
-    double   coop_assist_ratio; /* 결함 손가락 발생 시 인접 손가락 보상 협응 계수 */
+    double   coop_assist_ratio; /* Cooperative torque scaling factor on degraded fingers */
 } HandOrchestrator;
 
+/**
+ * @brief Generates 3D Cartesian coordinates, surface normals, and 6-neighbor adjacency
+ *        for a single cylindrical finger cluster.
+ */
 static void build_finger_cluster_rom(FingerCluster* const fc, double radius_mm, double pitch_mm) {
     double pos[SENSORS_PER_FINGER][3];
     double norm[SENSORS_PER_FINGER][3];
@@ -133,6 +138,7 @@ static void build_finger_cluster_rom(FingerCluster* const fc, double radius_mm, 
     }
 }
 
+/* Initializes ROM topology, Layer 1-3 states, and torque limits for a finger cluster */
 static void finger_cluster_init(FingerCluster* const fc, int finger_idx) {
     build_finger_cluster_rom(fc, FINGER_RADII_MM[finger_idx], FINGER_PITCH_MM[finger_idx]);
     for (int i = 0; i < SENSORS_PER_FINGER; ++i) {
@@ -146,8 +152,9 @@ static void finger_cluster_init(FingerCluster* const fc, int finger_idx) {
 }
 
 /**
- * @brief 상위 비침습적 오케스트라 조율 함수:
- *        각 손가락의 독립 척수 커널 출력만 관찰하여 전체 파지 협응(Co-op Assist)을 수행합니다.
+ * @brief Non-invasive high-level hand orchestrator:
+ *        Observes independent spinal kernel telemetry per finger and redistributes
+ *        cooperative grip torque across healthy fingers upon sensor loss.
  */
 static inline void orchestrator_coordinate_hand(
     HandOrchestrator* const orch,
@@ -162,7 +169,7 @@ static inline void orchestrator_coordinate_hand(
         uint32_t f_alive = hand[f].torque_ctrl.active_cells;
         alive_sum += f_alive;
 
-        /* 손가락 내 센서가 1개라도 격리(16 미만)되면 해당 손가락을 열화(Degraded) 상태로 표시 */
+        /* Flag finger as degraded if any channel is permanently isolated (< 16 active) */
         bool degraded = (f_alive < SENSORS_PER_FINGER);
         hand[f].is_degraded = degraded;
         deg_mask |= ((uint32_t)degraded << f);
@@ -172,7 +179,7 @@ static inline void orchestrator_coordinate_hand(
         }
     }
 
-    /* 손상된 손가락이 있을 경우 건전한 손가락들의 협응 보조 비율 상향 (최대 +15%) */
+    /* Scale cooperative assist ratio on healthy fingers up to +15% based on lost channels */
     uint32_t lost_channels = TOTAL_SENSORS - alive_sum;
     double assist = 1.0 + ((double)lost_channels * 0.015);
     if (assist > 1.15) {
@@ -180,7 +187,7 @@ static inline void orchestrator_coordinate_hand(
     }
 
     for (int f = 0; f < NUM_FINGERS; ++f) {
-        /* 열화되지 않은 건전한 손가락들이 손상된 손가락의 파지력을 일부 분담 */
+        /* Apply cooperative torque scaling only to non-degraded fingers within physical limits */
         double scale = hand[f].is_degraded ? 1.0 : assist;
         double adjusted = hand[f].cmd_torque_nm * scale;
         if (adjusted > FINGER_MAX_TORQUE[f]) {
@@ -219,11 +226,11 @@ int main(void) {
     printf(" [5-FINGER (80-CH) DEXTEROUS HAND] Multi-Cluster 3D Spinal Kernel & Orchestrator Verification\n");
     printf("==============================================================================================\n");
 
-    /* 시나리오 타임라인 (140 Ticks @ 1 kHz)
-     * - Tick 000 ~ 029 : 5개 손가락 균형 정밀 파지 (80/80 채널 정상)
-     * - Tick 030 ~ 042 : [이벤트 1] 무거운 원통 물체 전체 미끄러짐 -> 5개 손가락 동시 반사 증폭
-     * - Tick 070 ~ 095 : [이벤트 2] 중지(Middle, #2) 센서 3개 동시 파손(EMP) -> 중지 격리 + 타 손가락 협응 분담
-     * - Tick 100 ~ 115 : [이벤트 3] 중지 손상 상태(77/80채널)에서 2차 비틀림 미끄러짐 복합 발생 */
+    /* Simulation timeline (140 ticks @ 1 kHz)
+     * - Tick 000 ~ 029 : Nominal balanced 5-finger grasp (80/80 channels active)
+     * - Tick 030 ~ 042 : [EVENT 1] Global cylindrical object slip -> synchronized reflex boost
+     * - Tick 070 ~ 095 : [EVENT 2] Simultaneous 3-channel fault on Middle finger (#2) -> co-op assist
+     * - Tick 100 ~ 115 : [EVENT 3] Secondary torsional slip under degraded state (77/80 active) */
     for (int tick = 0; tick < 140; ++tick) {
         double z_shift   = 1.5;
         double phi_shift = 1.2;
@@ -245,7 +252,7 @@ int main(void) {
             status    = "Co-op Recovery Hold   ";
         }
 
-        /* 1. 5개 손가락 독립 척수 커널 실행 (병렬/무잠금 데이터 플레인) */
+        /* 1. Execute independent lock-free spinal reflex kernels across all 5 fingers */
         for (int f = 0; f < NUM_FINGERS; ++f) {
             for (int i = 0; i < SENSORS_PER_FINGER; ++i) {
                 int r = i / SECT_COUNT;
@@ -256,7 +263,7 @@ int main(void) {
                 double dphi     = sin(theta - (phi_shift + 0.15 * f));
                 float raw_press = (float)((15.0 + f * 0.8) * exp(-0.6 * (dz_err * dz_err + dphi * dphi)));
 
-                /* Tick 70부터 중지(f=2)의 센서 #5, #6, #9에 동시 폭주 고장 주입 */
+                /* Inject simultaneous out-of-range faults into Middle finger (f=2) channels #5, #6, #9 */
                 if (f == 2 && tick >= 70 && (i == 5 || i == 6 || i == 9)) {
                     raw_press = 2.0e6f;
                 }
@@ -281,7 +288,7 @@ int main(void) {
             );
         }
 
-        /* 2. 상위 오케스트라 비침습적 협응 조율 */
+        /* 2. Execute high-level non-invasive cooperative hand coordination */
         orchestrator_coordinate_hand(&orch, hand);
 
         if (tick == 15 || tick == 31 || tick == 70 || tick == 81 || tick == 101 || tick == 130) {
@@ -299,11 +306,12 @@ int main(void) {
         }
     }
 
+
     /* ========================================================================== */
     /* [80-CH FULL HAND WCET BENCHMARK] 100,000 Ticks (5 Fingers + Orchestrator)   */
     /* ========================================================================== */
     const uint64_t BENCH_TICKS = 100000ULL;
-    volatile double sink = 0.0;
+    volatile double sink = 0.0; /* Volatile sink prevents compiler dead-code elimination */
 
     uint64_t t0 = get_now_ns();
     for (uint64_t t = 0; t < BENCH_TICKS; ++t) {
@@ -345,5 +353,6 @@ int main(void) {
 
     return 0;
 }
+
 
 /* !gcc -O3 -Wall multi_finger_demo.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify */
