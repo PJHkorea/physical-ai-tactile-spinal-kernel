@@ -20,9 +20,10 @@ Because every term is squared, $p_{00}^{\text{new}} \ge 0$ holds unconditionally
 ### 1.2 Padé [1/2] Rational Approximant for Impulse Suppression
 To crush high-energy electrical burst noise without invoking heavy `exp()` instructions or triggering FPU subnormal stalls, we approximate the Gaussian bandpass gate $f(E) = \frac{E}{2} e^{-E^2 / 12}$ using a **Padé [1/2] rational function**:
 
-$$E = 0.01 \cdot (\text{raw\_in})^2$$
+$$E = 0.01 \cdot (\text{raw\textunderscore in})^2$$
 
 $$\text{gate}(E) = \frac{E}{2} \cdot \frac{1}{1 + \frac{E^2}{12}} = \frac{6E}{12 + E^2}$$
+
 
 * **Low-to-Nominal Signal ($E \in [0.01, 1.0]$):** Matches the exact exponential curve within **$< 0.3\%$** error.
 * **Peak Sensitivity ($E = \sqrt{12} \approx 3.464$):** Achieves maximum gain response ($\frac{\sqrt{3}}{2} \approx 0.866$).
@@ -33,9 +34,11 @@ $$\text{gate}(E) = \frac{E}{2} \cdot \frac{1}{1 + \frac{E^2}{12}} = \frac{6E}{12
 ## 2. Layer 2: 3D Curved Surface Tangent Curl Rerouting
 
 ### 2.1 Discrete 3D Spatial Gradient ($\vec{G}$)
-For a non-planar sensor mesh with pre-computed unit direction vectors $\vec{u}_k = (u_{x,k}, u_{y,k}, u_{z,k})$ and inverse-square distance weights $w_k = 1 / d_k^2$ stored in ROM, the local 3D spatial gradient is accumulated across $K = 6$ fixed neighbors:
+For a non-planar sensor mesh with pre-computed unit direction vectors $\vec{u}\_k = (u_{x,k}, u_{y,k}, u_{z,k})$ and inverse-square distance weights $w_k = 1 / d_k^2$ stored in ROM, the local 3D spatial gradient is accumulated across $K = 6$ fixed neighbors:
 
-$$\vec{G} = \sum_{k=0}^{5} m_k \cdot w_k \cdot S_k \cdot \vec{u}_k$$
+$$
+\vec{G} = \sum_{k=0}^{5} m_k \cdot w_k \cdot S_k \cdot \vec{u}_k
+$$
 
 where $m_k \in \{0, 1\}$ is a branchless bitmask that zeroes out out-of-bounds indices (`0xFFFF`) and isolated dead cells (`-99.0f`).
 
@@ -68,6 +71,7 @@ To detect incipient slip within 1 ms without `acos()` or `sqrt()`, we combine th
 
 $$\sin^2\theta = \frac{\|\vec{M}_{t-1} \times \vec{M}_t\|^2}{\|\vec{M}_{t-1}\|^2 \|\vec{M}_t\|^2 + \epsilon}, \quad \text{surge} = \max\left(0, \frac{\|\vec{M}_t\|^2 - \|\vec{M}_{t-1}\|^2}{\|\vec{M}_{t-1}\|^2 + \delta}\right)$$
 
-$$\text{SlipScore} = \mathbb{I}_{\text{topo\_stable}} \cdot \left(\sin^2\theta + 0.25 \cdot \text{surge}\right)$$
+$$\text{SlipScore} = \mathbb{I}_{\text{topo\textunderscore stable}} \cdot \left(\sin^2\theta + 0.25 \cdot \text{surge}\right)$$
 
-where $\mathbb{I}_{\text{topo\_stable}} \in \{0, 1\}$ is a branchless mask that suppresses false slip triggers on exact ticks where a sensor enters rerouting or permanent apoptosis isolation (`alive != prev_alive`).
+where $\mathbb{I}_{\text{topo\textunderscore stable}} \in \{0, 1\}$ is a branchless mask that suppresses false slip triggers on exact ticks where a sensor enters rerouting or permanent apoptosis isolation (`alive != prev_alive`).
+
