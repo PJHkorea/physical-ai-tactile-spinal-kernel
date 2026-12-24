@@ -1,6 +1,5 @@
 /* %%writefile fluxmesh_slip_torque.h */
 
-
 /**
  * @file fluxmesh_slip_torque.h
  * @brief Lock-Free, Branchless Incipient Slip Detector & Fast-Grip Torque Compensator.
@@ -14,6 +13,17 @@
 #include <stdbool.h>
 #include "fluxmesh_3d_core.h"
 
+/* Default tunable slip detection and asymmetric ratchet parameters */
+#define FLUXMESH_DEFAULT_SLIP_THRESHOLD  0.12
+#define FLUXMESH_DEFAULT_GRIP_GAIN       1.85
+#define FLUXMESH_DEFAULT_DECAY_RATE      0.995
+#define FLUXMESH_SURGE_WEIGHT            0.25
+
+/* Numerical stability guards (division-by-zero and noise floor thresholds) */
+#define FLUXMESH_CROSS_DENOM_EPS         1e-12
+#define FLUXMESH_SURGE_DENOM_EPS         1e-6
+#define FLUXMESH_MIN_MOMENT_NORM2        1e-11
+
 typedef struct {
     MeshVec3D_64 prev_net_curl;    /* Aggregated 3D curl moment vector from previous tick */
     double       prev_norm2;       /* Cached squared magnitude of previous moment vector */
@@ -22,6 +32,11 @@ typedef struct {
     double       max_torque_nm;    /* Actuator physical upper torque limit (Nm) */
     uint32_t     active_cells;     /* Current count of operational sensor channels */
     bool         prev_any_reroute; /* Previous tick active rerouting state */
+
+    /* Runtime tunable control gains (adjustable per object material) */
+    double       slip_threshold;   /* Incipient slip trigger threshold */
+    double       grip_gain;        /* Fast-grip corrective torque gain */
+    double       decay_rate;       /* Slow-release exponential decay factor */
 } SlipTorqueController;
 
 static inline void fluxmesh_slip_ctrl_init(
@@ -35,6 +50,10 @@ static inline void fluxmesh_slip_ctrl_init(
     ctrl->max_torque_nm    = (max_safe_torque_nm > 0.0) ? max_safe_torque_nm : 0.0;
     ctrl->active_cells     = 0u;
     ctrl->prev_any_reroute = false;
+
+    ctrl->slip_threshold   = FLUXMESH_DEFAULT_SLIP_THRESHOLD;
+    ctrl->grip_gain        = FLUXMESH_DEFAULT_GRIP_GAIN;
+    ctrl->decay_rate       = FLUXMESH_DEFAULT_DECAY_RATE;
 }
 
 /**
@@ -104,30 +123,26 @@ static inline double fluxmesh_slip_torque_step(
     double cross_norm2 = (cx * cx) + (cy * cy) + (cz * cz);
 
     /* sin^2(theta) = |A x B|^2 / (|A|^2 * |B|^2 + eps) */
-    double denom = (ctrl->prev_norm2 * curr_norm2) + 1e-12;
+    double denom = (ctrl->prev_norm2 * curr_norm2) + FLUXMESH_CROSS_DENOM_EPS;
     double sin2_theta = cross_norm2 / denom;
 
     /* Combined angular rotation (sin2_theta) and tangential energy surge metric */
     double norm_diff   = curr_norm2 - ctrl->prev_norm2;
-    double surge_score = (norm_diff > 0.0) ? (norm_diff / (ctrl->prev_norm2 + 1e-6)) : 0.0;
-    double raw_slip    = sin2_theta + (surge_score * 0.25);
+    double surge_score = (norm_diff > 0.0) ? (norm_diff / (ctrl->prev_norm2 + FLUXMESH_SURGE_DENOM_EPS)) : 0.0;
+    double raw_slip    = sin2_theta + (surge_score * FLUXMESH_SURGE_WEIGHT);
 
     /* Branchless mask suppressing false positives during topology transitions */
     bool is_valid_slip = (any_reroute == ctrl->prev_any_reroute) &
                          (alive == prev_alive) &
-                         (curr_norm2 >= 1e-11);
+                         (curr_norm2 >= FLUXMESH_MIN_MOMENT_NORM2);
 
     ctrl->slip_score   = (double)is_valid_slip * raw_slip;
 
-
     /* 3. Branchless asymmetric ratchet torque compensation (fast-grip, slow-release) */
-    const double SLIP_THRESHOLD = 0.12;
-    const double GRIP_GAIN      = 1.85;
-
-    bool   is_slipping    = (ctrl->slip_score > SLIP_THRESHOLD);
-    double excess         = is_slipping ? (ctrl->slip_score - SLIP_THRESHOLD) : 0.0;
-    double boosted_torque = ctrl->torque_boost_nm + (excess * GRIP_GAIN);
-    double decayed_torque = ctrl->torque_boost_nm * 0.995;
+    bool   is_slipping    = (ctrl->slip_score > ctrl->slip_threshold);
+    double excess         = is_slipping ? (ctrl->slip_score - ctrl->slip_threshold) : 0.0;
+    double boosted_torque = ctrl->torque_boost_nm + (excess * ctrl->grip_gain);
+    double decayed_torque = ctrl->torque_boost_nm * ctrl->decay_rate;
 
     ctrl->torque_boost_nm = is_slipping ? boosted_torque : decayed_torque;
 
