@@ -57,14 +57,17 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkor
 
 ```text
 physical-ai-tactile-spinal-kernel/
-├── README.md                # Architecture overview, math formulation, and verification logs
-├── fluxmesh_3d_core.h       # Layer 1 (32-bit cell filter) & Layer 2 (64-bit 3D tangent curl router)
-├── fluxmesh_slip_torque.h   # Layer 3 (Branchless incipient slip detector & fast-grip torque compensator)
-├── generate_topo_rom.py     # Offline Python compiler converting CSV/URDF sensor meshes into const C ROM headers
-├── main.c                   # 16-Ch cylindrical robot finger dual-telemetry & 100k-tick WCET benchmark
-├── multi_finger_demo.c      # 5-Finger (80-Ch) dexterous hand multi-cluster & orchestrator benchmark
+├── README.md                    # Architecture overview, math formulation, and verification logs
+├── fluxmesh_3d_core.h           # Layer 1 (32-bit cell filter) & Layer 2 (64-bit 3D tangent curl router)
+├── fluxmesh_slip_torque.h       # Layer 3 (Branchless incipient slip detector & fast-grip torque compensator)
+├── generate_topo_rom.py         # Offline Python compiler converting CSV/URDF sensor meshes into const C ROM headers
+├── main.c                       # 16-Ch cylindrical robot finger dual-telemetry & 100k-tick WCET benchmark
+├── multi_finger_demo.c          # 5-Finger (80-Ch) dexterous hand multi-cluster & orchestrator benchmark
+├── examples/
+│   └── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
 └── docs/
-    └── DERIVATION.md        # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
+    └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
+
 
 
 ```
@@ -221,6 +224,34 @@ python3 generate_topo_rom.py --urdf robotic_hand.urdf --link-filter tactile --ou
 [SELF-TEST] PASSED: Generated C ROM header compiles and preserves 3D tangent orthogonality.
 ```
 ---
+
+### Bare-Metal Embedded MCU Porting (`mcu_firmware_port.c`)
+
+Provides a zero-RTOS firmware template engineered for **ARM Cortex-M4F/M7** and **RISC-V** microcontrollers. It combines lock-free ADC DMA ping-pong double buffering, a 1 kHz hardware timer ISR (`Priority 0`), hardware cycle profiling (`DWT_CYCCNT` / `rdcycle`), and deep-sleep power gating (`__WFI()`).
+
+```bash
+# 1) Host Software-in-the-Loop (SIL) DMA & 1 kHz Timer ISR Simulation
+gcc -O3 -Wall -DHOST_SIL_TEST mcu_firmware_port.c -lm -o mcu_sil_test && ./mcu_sil_test
+
+# 2) Bare-Metal ARM Cortex-M7 (Hard-Float FPU) Cross-Compilation & Memory Footprint
+arm-none-eabi-gcc -O3 -Wall -Werror -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -c mcu_firmware_port.c -o mcu_cortex_m7.o
+arm-none-eabi-size mcu_cortex_m7.o
+```
+
+#### ARM Cortex-M7 Cross-Compile & SIL Verification Output
+
+```text
+[MCU SIL TEST] Simulating Hardware DMA Ping-Pong & 1 kHz Timer ISR...
+  Tick 10 | ReadyBank=0 | Alive=16/16 | Slip=0.0000 | Torque=1.816 Nm | PWM=1652/4095
+  Tick 15 | ReadyBank=1 | Alive=16/16 | Slip=0.9134 | Torque=3.278 Nm | PWM=2982/4095
+  Tick 16 | ReadyBank=0 | Alive=16/16 | Slip=0.9773 | Torque=4.500 Nm | PWM=4095/4095
+  Tick 25 | ReadyBank=1 | Alive=16/16 | Slip=0.0095 | Torque=4.411 Nm | PWM=4014/4095
+[MCU SIL TEST] PASSED: ISR & Ping-Pong DMA verified without OS dependencies.
+
+   text    data     bss     dec     hex filename
+   7280       8    1425    8713    2209 mcu_cortex_m7.o
+```
+
 
 ## 5. Mathematical Foundations
 
