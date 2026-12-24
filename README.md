@@ -340,6 +340,34 @@ PYTHONPATH=. python3 examples/gym_tactile_env.py
 ====================================================================================
 ```
 
+### Fast RL Policy Optimization Demo (`examples/train_ppo_demo.py`)
+
+Trains a lightweight `Stable-Baselines3` PPO agent (`15,360` RL steps = `307,200` C kernel ticks in **~20s** on CPU) to dynamically tune runtime VLA material gains while delegating fast slip reflex stabilization to the 1 kHz C kernel:
+
+```bash
+pip install -q gymnasium stable-baselines3
+PYTHONPATH=.:examples python3 examples/train_ppo_demo.py
+```
+
+```text
+========================================================================================
+ [RL DEMO] Fast PPO Policy Optimization over 1 kHz Bare-Metal C Spinal Kernel
+========================================================================================
+[BASELINE] Fixed Nominal Gains -> Mean Return: -539.214 | Avg Slip: 7.1242 | Avg Torque: 2.050 Nm
+----------------------------------------------------------------------------------------
+[TRAINING] Completed 15,360 RL steps (307,200 C kernel ticks) in 20.35 s
+ -> Closed-Loop Throughput : 755 RL steps/s | 15,092 C kernel ticks/s
+----------------------------------------------------------------------------------------
+[TRAINED ] Adaptive PPO Policy -> Mean Return: -537.660 | Avg Slip: 7.1242 | Avg Torque: 1.525 Nm
+
+[TRAJECTORY] Learned Policy Adaptive Action Trace (Single Episode):
+  Step 05 | Alive: 16/16 | VLA(Base=0.50Nm, Thresh=0.08, Gain=3.04) | OutTorque=4.500Nm | Slip=1.1789
+  Step 11 | Alive: 16/16 | VLA(Base=2.82Nm, Thresh=0.50, Gain=1.75) | OutTorque=4.259Nm | Slip=0.1251
+  Step 20 | Alive: 16/16 | VLA(Base=0.67Nm, Thresh=0.21, Gain=3.04) | OutTorque=0.676Nm | Slip=0.0290
+  Step 26 | Alive: 15/16 | VLA(Base=0.68Nm, Thresh=0.50, Gain=3.06) | OutTorque=0.677Nm | Slip=0.1252
+========================================================================================
+```
+
 ---
 
 
