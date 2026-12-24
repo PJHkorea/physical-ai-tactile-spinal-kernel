@@ -1,4 +1,4 @@
-%%writefile zero_copy_bridge.cpp
+/* %%writefile zero_copy_bridge.cpp */
 
 
 /**
