@@ -1,0 +1,164 @@
+# Physical AI Tactile Spinal Kernel (3D FluxMesh + Incipient Slip Control)
+
+A bare-metal, lock-free, **100% branchless real-time data-plane kernel** engineered for Physical AI, dexterous robotic hands, and non-planar tactile sensor arrays.
+
+Derived from the [FluxMesh neural bypass architecture](https://github.com), this kernel acts as a deterministic **spinal reflex layer** beneath high-level AI orchestrators (VLA / tensor planners). It isolates damaged tactile cells (`-99.0f`), reroutes signal flow along 3D curved surfaces via tangent-plane cross-product curl (`n × G`), and detects incipient object slip within **1 millisecond (1 kHz)** without dynamic allocation, transcendental functions (`exp`, `sqrt`, `acos`), or branching instructions.
+
+---
+
+## 1. 3-Layer Spinal Reflex Architecture
+
+```text
+[3D Non-Planar Tactile Array: 16-Ch Cylindrical Finger / Curved Joint Mesh]
+                                   │
+                                   ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│ LAYER 1: 32-Bit Peripheral Cell Core (fluxmesh_3d_core.h)                │
+│  • Orthogonal State Spin   : 2D rotation cancels local white noise       │
+│  • Scalar Joseph Form      : Prevents covariance underflow/negativity    │
+│  • Padé [1/2] Energy Gate  : Crushes high-amplitude burst spikes         │
+│  • Apoptosis Latch         : Permanently locks dead cells (-99.0f)       │
+└──────────────────────────────────────────────────────────────────────────┘
+                                   │ (Filtered Scalar Signals)
+                                   ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│ LAYER 2: 64-Bit 3D Surface Mesh Core (fluxmesh_3d_core.h)                │
+│  • Pre-Computed ROM Topo   : Fixed 6-neighbor 3D geometry & 1/d² weights │
+│  • Branchless Masking      : Bitwise OOB & dead-cell exclusion           │
+│  • Tangent Curl Rerouting  : V_curl = (Normal × Gradient) / (1 + |G|²)   │
+└──────────────────────────────────────────────────────────────────────────┘
+                                   │ (3D Tangent Curl Vector Field)
+                                   ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│ LAYER 3: Incipient Slip & Torque Compensator (fluxmesh_slip_torque.h)    │
+│  • Moment Aggregation      : Sums r × V moments to prevent symmetry null │
+│  • No-Sqrt Spin + Surge    : Detects micro-slip rotation & axial shift   │
+│  • Fault-Immune Masking    : Suppresses false torque spikes on cell loss │
+│  • Asymmetric Ratchet      : Fast-grip boost + slow-release decay        │
+└──────────────────────────────────────────────────────────────────────────┘
+                                   │
+                                   ▼
+            [1 kHz Servo Actuator Torque Command (Clamped Nm)]
+```
+
+---
+
+## 2. Core Engineering Principles
+
+* **Zero-Branch Deterministic Execution (Constant-Time WCET):** All inner loops in `fluxmesh_3d_core.h` and `fluxmesh_slip_torque.h` eliminate `if/continue` jumps and short-circuit operators (`&&`, `||`) in favor of bitwise masks (`&`) and conditional moves (`cmov`). Execution latency remains invariant regardless of active fault counts.
+* **3D Curved Surface Curl Rerouting (`n × G`):** Instead of solving 3D partial differential equations on curved robotic links, Layer 2 computes the cross product between the pre-computed surface unit normal (`nx, ny, nz`) and the 3D spatial gradient (`gx, gy, gz`). This forces rerouted signals to flow strictly along the local tangent plane around damaged sensors (`TangentOrthoErr ≈ 0.0e+00`).
+* **Fault-Immune Incipient Slip Control:** By aggregating torque moments (`r × V`) across surviving nodes and masking topology transition ticks (`alive != prev_alive`), the controller distinguishes genuine physical object slip from sudden sensor destruction—preventing robotic grippers from crushing fragile objects when a sensor fails.
+* **Ultra-Low Thermal & Power Footprint:** All states fit inside FPU registers without heap allocation (`malloc`) or heavy math calls, consuming **~1.27 µs per tick** (`0.127%` of a 1 kHz real-time budget) on standard 64-bit processors.
+
+---
+
+## 3. Repository Structure
+
+```text
+physical-ai-tactile-spinal-kernel/
+├── fluxmesh_3d_core.h       # Layer 1 (32-bit cell filter) & Layer 2 (64-bit 3D tangent curl router)
+├── fluxmesh_slip_torque.h   # Layer 3 (Branchless incipient slip detector & fast-grip torque compensator)
+├── main.c                   # 16-Ch cylindrical robot finger dual-telemetry & 100k-tick WCET benchmark
+└── README.md                # Architecture overview, math formulation, and verification logs
+```
+
+---
+
+## 4. Build & Verification
+
+> **Compiler Warning:** Always compile with `-O2` or `-O3`. **Never use `-ffast-math` or `-Ofast`**, as they violate IEEE-754 standards and strip out the NaN self-inequality guard (`raw_in != raw_in`).
+
+```bash
+gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
+```
+
+### Verified Simulation Scenarios (`main.c`)
+1. **Normal Steady Grip (`Tick 000–029`):** Maintains baseline `1.500 Nm` grip with `0.00000` slip score.
+2. **Event 1 — Incipient Object Slip (`Tick 030–045`):** Detects downward pressure shift and torsion within **1 ms (`Tick 031`)**, boosting grip torque to `4.500 Nm` before smoothly decaying.
+3. **Event 2 — Sensor #6 Blast & Apoptosis (`Tick 080–105`):** Injects `2.0e6f` fault surge into Sensor #6; neighboring Sensor #5 activates tangent rerouting (`Alive: 15/16`) while fault-masking prevents false torque spikes.
+4. **Event 3 — Post-Fault 2nd Slip (`Tick 110–125`):** Re-triggers rapid torque compensation (`4.500 Nm`) even while operating with a permanently isolated sensor channel.
+
+### Terminal Benchmark Output
+
+```text
+========================================================================================
+ [DUAL TELEMETRY VERIFICATION] Micro 3D Tangent Curl + Macro Slip Torque Control
+========================================================================================
+[Tick 000 | Normal Steady Grip       ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.06598, -0.00000, +0.00297) | OrthoErr=0.0e+00
+[Tick 005 | Normal Steady Grip       ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.12206, -0.00000, +0.00681) | OrthoErr=0.0e+00
+[Tick 010 | Normal Steady Grip       ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.09201, -0.00000, +0.00555) | OrthoErr=0.0e+00
+[Tick 015 | Normal Steady Grip       ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.02864, -0.00000, +0.00184) | OrthoErr=0.0e+00
+[Tick 020 | Normal Steady Grip       ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.04134, +0.00000, -0.00260) | OrthoErr=0.0e+00
+[Tick 025 | Normal Steady Grip       ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.09234, +0.00000, -0.00600) | OrthoErr=7.7e-34
+[Tick 030 | EVENT 1: Incipient Slip  ] Alive:16/16 | Slip:0.00000 | Torque:1.500 Nm (+0.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.10909, +0.00000, -0.00716) | OrthoErr=7.7e-34
+[Tick 031 | EVENT 1: Incipient Slip  ] Alive:16/16 | Slip:13.43453 | Torque:4.500 Nm (+3.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.10854, +0.00000, -0.00718) | OrthoErr=0.0e+00
+[Tick 035 | EVENT 1: Incipient Slip  ] Alive:16/16 | Slip:0.34479 | Torque:4.500 Nm (+3.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.10622, +0.00000, -0.00669) | OrthoErr=7.7e-34
+[Tick 040 | EVENT 1: Incipient Slip  ] Alive:16/16 | Slip:0.11347 | Torque:4.485 Nm (+2.985)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.08101, +0.00000, -0.00643) | OrthoErr=0.0e+00
+[Tick 045 | EVENT 1: Incipient Slip  ] Alive:16/16 | Slip:0.00000 | Torque:4.411 Nm (+2.911)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.02975, +0.00000, -0.00257) | OrthoErr=0.0e+00
+[Tick 050 | Stabilized (Slow Release)] Alive:16/16 | Slip:0.00000 | Torque:4.339 Nm (+2.839)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.05503, -0.00000, +0.00403) | OrthoErr=3.9e-34
+[Tick 055 | Stabilized (Slow Release)] Alive:16/16 | Slip:0.29882 | Torque:4.500 Nm (+3.000)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.11323, -0.00000, +0.00886) | OrthoErr=0.0e+00
+[Tick 060 | Stabilized (Slow Release)] Alive:16/16 | Slip:0.05068 | Torque:4.455 Nm (+2.955)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.12681, -0.00000, +0.01027) | OrthoErr=0.0e+00
+[Tick 065 | Stabilized (Slow Release)] Alive:16/16 | Slip:0.00179 | Torque:4.382 Nm (+2.882)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.09398, -0.00000, +0.00788) | OrthoErr=0.0e+00
+[Tick 070 | Stabilized (Slow Release)] Alive:16/16 | Slip:0.00000 | Torque:4.311 Nm (+2.811)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(+0.02698, -0.00000, +0.00251) | OrthoErr=0.0e+00
+[Tick 075 | Stabilized (Slow Release)] Alive:16/16 | Slip:0.00000 | Torque:4.241 Nm (+2.741)
+   └─ WatchCell(#5) Reroute:NORMAL | 3D Curl=(-0.04818, +0.00000, -0.00379) | OrthoErr=0.0e+00
+[Tick 080 | EVENT 2: Sensor #6 Fault ] Alive:16/16 | Slip:0.00000 | Torque:4.485 Nm (+2.985)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.10202, +0.00000, -0.00080) | OrthoErr=7.7e-34
+[Tick 085 | EVENT 2: Sensor #6 Fault ] Alive:16/16 | Slip:0.01806 | Torque:4.411 Nm (+2.911)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.11633, +0.00000, -0.00422) | OrthoErr=0.0e+00
+[Tick 090 | EVENT 2: Sensor #6 Fault ] Alive:15/16 | Slip:0.00000 | Torque:4.339 Nm (+2.839)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.08795, +0.00000, -0.00605) | OrthoErr=7.7e-34
+[Tick 091 | EVENT 2: Sensor #6 Fault ] Alive:15/16 | Slip:0.07058 | Torque:4.325 Nm (+2.825)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.07783, +0.00000, -0.00615) | OrthoErr=0.0e+00
+[Tick 095 | EVENT 2: Sensor #6 Fault ] Alive:15/16 | Slip:0.02016 | Torque:4.269 Nm (+2.769)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.02737, +0.00000, -0.00557) | OrthoErr=0.0e+00
+[Tick 100 | EVENT 2: Sensor #6 Fault ] Alive:15/16 | Slip:0.00142 | Torque:4.200 Nm (+2.700)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(+0.04207, -0.00000, -0.00292) | OrthoErr=3.9e-34
+[Tick 105 | EVENT 2: Sensor #6 Fault ] Alive:15/16 | Slip:0.00815 | Torque:4.133 Nm (+2.633)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(+0.09310, -0.00000, +0.00082) | OrthoErr=7.7e-34
+[Tick 110 | EVENT 3: Fault + 2nd Slip] Alive:15/16 | Slip:0.21700 | Torque:4.347 Nm (+2.847)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(+0.10790, -0.00000, +0.00418) | OrthoErr=0.0e+00
+[Tick 112 | EVENT 3: Fault + 2nd Slip] Alive:15/16 | Slip:0.16469 | Torque:4.500 Nm (+3.000)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(+0.10138, -0.00000, +0.00492) | OrthoErr=7.7e-34
+[Tick 115 | EVENT 3: Fault + 2nd Slip] Alive:15/16 | Slip:0.05348 | Torque:4.455 Nm (+2.955)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(+0.07898, -0.00000, +0.00462) | OrthoErr=0.0e+00
+[Tick 120 | EVENT 3: Fault + 2nd Slip] Alive:15/16 | Slip:0.01111 | Torque:4.382 Nm (+2.882)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(+0.01445, -0.00000, +0.00353) | OrthoErr=0.0e+00
+[Tick 125 | EVENT 3: Fault + 2nd Slip] Alive:15/16 | Slip:0.00321 | Torque:4.311 Nm (+2.811)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.05541, +0.00000, +0.00195) | OrthoErr=3.9e-34
+[Tick 130 | Post-Fault Recovery Hold ] Alive:15/16 | Slip:0.00341 | Torque:4.241 Nm (+2.741)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.09233, +0.00000, -0.00024) | OrthoErr=7.7e-34
+[Tick 135 | Post-Fault Recovery Hold ] Alive:15/16 | Slip:0.04166 | Torque:4.173 Nm (+2.673)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.09398, +0.00000, -0.00231) | OrthoErr=0.0e+00
+[Tick 140 | Post-Fault Recovery Hold ] Alive:15/16 | Slip:0.14775 | Torque:4.372 Nm (+2.872)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.06057, +0.00000, -0.00351) | OrthoErr=7.7e-34
+[Tick 145 | Post-Fault Recovery Hold ] Alive:15/16 | Slip:0.04492 | Torque:4.301 Nm (+2.801)
+   └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.00459, +0.00000, -0.00336) | OrthoErr=0.0e+00
+----------------------------------------------------------------------------------------
+ [CLOSED-LOOP WCET] 100,000 Ticks (16-Ch 3D Mesh + Slip Torque Control)
+ -> Avg Full-Loop Latency : 1266.77 ns / tick (1 kHz Budget Usage: 0.1267 %)
+ -> Anti-DCE Sink         : 150546.328491
+========================================================================================
+```
+
+---
+
+## License
+
+Distributed under the **GNU General Public License v3.0 (GPLv3)**.
