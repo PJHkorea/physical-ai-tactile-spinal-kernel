@@ -71,7 +71,8 @@ physical-ai-tactile-spinal-kernel/
 │   ├── zero_copy_bridge.cpp     # Zero-copy, read-only Python/PyTorch (pybind11) VLA integration bridge
 │   ├── test_zero_copy_bridge.py # Verification script for zero-copy pointer identity & VLA gain guards
 │   ├── gym_tactile_env.py       # Dual-rate (50 Hz RL <-> 1 kHz C kernel) Gymnasium environment
-│   └── train_ppo_demo.py        # Fast Stable-Baselines3 PPO policy training demo over C spinal kernel
+│   ├── train_ppo_demo.py        # Fast Stable-Baselines3 PPO policy training demo over C spinal kernel
+│   └── train_material_ppo.py    # Material-adaptive PPO conditioning (Fragile Glass vs. Heavy Tool)
 └── docs/
     └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
 ```
@@ -365,6 +366,32 @@ PYTHONPATH=.:examples python3 examples/train_ppo_demo.py
   Step 11 | Alive: 16/16 | VLA(Base=2.82Nm, Thresh=0.50, Gain=1.75) | OutTorque=4.259Nm | Slip=0.1251
   Step 20 | Alive: 16/16 | VLA(Base=0.67Nm, Thresh=0.21, Gain=3.04) | OutTorque=0.676Nm | Slip=0.0290
   Step 26 | Alive: 15/16 | VLA(Base=0.68Nm, Thresh=0.50, Gain=3.06) | OutTorque=0.677Nm | Slip=0.1252
+========================================================================================
+```
+
+### Material-Adaptive VLA Conditioning Demo (`examples/train_material_ppo.py`)
+
+Trains a single PPO policy conditioned on high-level material context (`0: Fragile Glass` vs. `1: Heavy Tool`) over 25,600 RL steps (`512,000` C kernel ticks). The agent learns to attenuate base torque and reflex gain for delicate glassware (`PeakTorque = 2.024 Nm < 2.60 Nm`) while boosting gain nearly 4× for heavy tools (`PeakTorque = 4.500 Nm`), preventing both crushing and dropping across slip and sensor-fault events:
+
+```bash
+PYTHONPATH=.:examples python3 examples/train_material_ppo.py
+```
+
+```text
+========================================================================================
+ [PPO TRAINING] Material-Adaptive Gain Optimization on Zero-Copy C Spinal Kernel
+========================================================================================
+Completed 25,600 RL steps (512,000 C kernel ticks) in 48.15 s
+
+----------------------------------------------------------------------------------------
+ [EVALUATION] Learned Policy Comparison: Fragile Glass vs. Heavy Tool
+----------------------------------------------------------------------------------------
+[CASE 1: Fragile Glass (Crush Limit: 2.60 Nm)] (Survived 45/45 steps)
+  - Learned Avg Gains : BaseTorque=0.58 Nm | Thresh=0.375 | Gain=0.07 | Decay=0.9629
+  - Kernel Telemetry  : PeakTorque=2.024 Nm | PeakSlip=60.0169 | Crushed=False | Dropped=False
+[CASE 2: Heavy Tool    (Crush Limit: 4.55 Nm)] (Survived 45/45 steps)
+  - Learned Avg Gains : BaseTorque=1.02 Nm | Thresh=0.369 | Gain=0.27 | Decay=0.9662
+  - Kernel Telemetry  : PeakTorque=4.500 Nm | PeakSlip=19.8602 | Crushed=False | Dropped=False
 ========================================================================================
 ```
 
