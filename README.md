@@ -172,15 +172,13 @@ gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
 
 ### Multi-Finger (80-Ch) Dexterous Hand & Orchestrator Benchmark (`multi_finger_demo.c`)
 
-Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator** with configurable cooperative scaling bounds (`coop_gain_per_ch`, `coop_max_ratio`). When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~4.65 µs (`0.465%` of the 1 kHz budget)**.
+Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator** with configurable cooperative scaling bounds (`coop_gain_per_ch`, `coop_max_ratio`). When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~7.67 µs (`0.767%` of the 1 kHz budget)**.
 
 ```bash
 gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_bench
 ```
 
 #### 80-Channel Multi-Finger Terminal Output
-
-
 
 ```text
 ==============================================================================================
@@ -200,11 +198,12 @@ gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_be
    └─ Per-Finger Torque: Thumb =6.00Nm(16/16) | Index =4.50Nm(16/16) | Middle=4.41Nm(13/16) | Ring  =3.80Nm(16/16) | Pinky =3.00Nm(16/16)
 ----------------------------------------------------------------------------------------------
  [80-CH MULTI-FINGER WCET] 100,000 Ticks (5 Fingers x 16-Ch + Orchestrator)
- -> Avg Full-Hand Latency : 4648.19 ns / tick (58.10 ns / 3D node)
- -> 1 kHz Budget Usage    : 0.4648 % (Budget: 1,000,000 ns)
+ -> Avg Full-Hand Latency : 7673.86 ns / tick (95.92 ns / 3D node)
+ -> 1 kHz Budget Usage    : 0.7674 % (Budget: 1,000,000 ns)
  -> Anti-DCE Sink         : 2160566.306741
 ==============================================================================================
 ```
+
 
 ---
 
