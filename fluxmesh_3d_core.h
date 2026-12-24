@@ -1,3 +1,5 @@
+/* %%writefile fluxmesh_3d_core.h  */
+
 /**
  * @file fluxmesh_3d_core.h
  * @brief 3D Non-Planar Tactical & Joint Scalar Engine (Bare-Metal, Lock-Free, Branchless).
@@ -101,6 +103,7 @@ typedef struct {
     double   nx;                                 /* 센서 부착 표면의 3D 단위 법선 X */
     double   ny;                                 /* 센서 부착 표면의 3D 단위 법선 Y */
     double   nz;                                 /* 센서 부착 표면의 3D 단위 법선 Z */
+    double   px, py, pz; /* 추가: 센서 3D 공간 좌표 (토크 모멘트 r x V 계산용) */
 } MeshTopo3D_ROM;
 
 /**
