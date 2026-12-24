@@ -36,6 +36,7 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkor
 │  • No-Sqrt Spin + Surge    : Detects micro-slip rotation & axial shift   │
 │  • Fault-Immune Masking    : Suppresses false torque spikes on cell loss │
 │  • Asymmetric Ratchet      : Fast-grip boost + slow-release decay        │
+│  • Runtime Adaptive Gains  : VLA-tunable threshold/gain/decay per object │
 └──────────────────────────────────────────────────────────────────────────┘
                                    │
                                    ▼
@@ -49,7 +50,8 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkor
 * **Zero-Branch Deterministic Execution (Constant-Time WCET):** All inner loops in `fluxmesh_3d_core.h` and `fluxmesh_slip_torque.h` eliminate `if/continue` jumps and short-circuit operators (`&&`, `||`) in favor of bitwise masks (`&`) and conditional moves (`cmov`). Execution latency remains invariant regardless of active fault counts.
 * **3D Curved Surface Curl Rerouting (`n × G`):** Instead of solving 3D partial differential equations on curved robotic links, Layer 2 computes the cross product between the pre-computed surface unit normal (`nx, ny, nz`) and the 3D spatial gradient (`gx, gy, gz`). This forces rerouted signals to flow strictly along the local tangent plane around damaged sensors (`TangentOrthoErr ≈ 0.0e+00`).
 * **Fault-Immune Incipient Slip Control:** By aggregating torque moments (`r × V`) across surviving nodes and masking topology transition ticks (`alive != prev_alive`), the controller distinguishes genuine physical object slip from sudden sensor destruction—preventing robotic grippers from crushing fragile objects when a sensor fails.
-* **Ultra-Low Thermal & Power Footprint:** All states fit inside FPU registers without heap allocation (`malloc`) or heavy math calls, consuming **~1.27 µs per tick** (`0.121%` of a 1 kHz real-time budget) on standard 64-bit processors.
+* **VLA-Tunable Material Adaptation:** High-level vision-language-action (VLA) planners can dynamically update `slip_threshold`, `grip_gain`, `decay_rate`, and multi-finger cooperative assist ratios at runtime without stalling the 1 kHz loop—seamlessly switching between delicate objects (e.g., glassware) and heavy tools.
+* **Ultra-Low Thermal & Power Footprint:** All states fit inside FPU registers without heap allocation (`malloc`) or heavy math calls, consuming **~0.77 µs per tick** (`0.077%` of a 1 kHz real-time budget) on standard 64-bit processors and fitting within **~8.5 KB** on bare-metal MCUs.
 
 ---
 
@@ -67,10 +69,8 @@ physical-ai-tactile-spinal-kernel/
 │   └── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
 └── docs/
     └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
-
-
-
 ```
+
 
 ---
 
@@ -89,6 +89,9 @@ gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
 4. **Event 3 — Post-Fault 2nd Slip (`Tick 110–125`):** Re-triggers rapid torque compensation (`4.500 Nm`) even while operating with a permanently isolated sensor channel.
 
 ### Terminal Benchmark Output
+
+
+
 
 ```text
 ========================================================================================
@@ -162,20 +165,22 @@ gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
    └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.00459, +0.00000, -0.00336) | OrthoErr=0.0e+00
 ----------------------------------------------------------------------------------------
  [CLOSED-LOOP WCET] 100,000 Ticks (16-Ch 3D Mesh + Slip Torque Control)
- -> Avg Full-Loop Latency : 1210.53 ns / tick (1 kHz Budget Usage: 0.1211 %)
+ -> Avg Full-Loop Latency : 770.49 ns / tick (1 kHz Budget Usage: 0.0770 %)
  -> Anti-DCE Sink         : 150546.328491
 ========================================================================================
 ```
 
 ### Multi-Finger (80-Ch) Dexterous Hand & Orchestrator Benchmark (`multi_finger_demo.c`)
 
-Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator**. When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~7.94 µs (`0.794%` of the 1 kHz budget)**.
+Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator** with configurable cooperative scaling bounds (`coop_gain_per_ch`, `coop_max_ratio`). When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~4.65 µs (`0.465%` of the 1 kHz budget)**.
 
 ```bash
 gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_bench
 ```
 
 #### 80-Channel Multi-Finger Terminal Output
+
+
 
 ```text
 ==============================================================================================
@@ -195,8 +200,8 @@ gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_be
    └─ Per-Finger Torque: Thumb =6.00Nm(16/16) | Index =4.50Nm(16/16) | Middle=4.41Nm(13/16) | Ring  =3.80Nm(16/16) | Pinky =3.00Nm(16/16)
 ----------------------------------------------------------------------------------------------
  [80-CH MULTI-FINGER WCET] 100,000 Ticks (5 Fingers x 16-Ch + Orchestrator)
- -> Avg Full-Hand Latency : 7941.16 ns / tick (99.26 ns / 3D node)
- -> 1 kHz Budget Usage    : 0.7941 % (Budget: 1,000,000 ns)
+ -> Avg Full-Hand Latency : 4648.19 ns / tick (58.10 ns / 3D node)
+ -> 1 kHz Budget Usage    : 0.4648 % (Budget: 1,000,000 ns)
  -> Anti-DCE Sink         : 2160566.306741
 ==============================================================================================
 ```
@@ -219,7 +224,7 @@ python3 generate_topo_rom.py --urdf robotic_hand.urdf --link-filter tactile --ou
 
 ```text
 [SELF-TEST] Running End-to-End 3D ROM Generation & C Kernel Integration Test...
-[SUCCESS] Generated '/tmp/tmpre5ykzlg/generated_test_rom.h' with 12 3D tactile nodes (const ROM).
+[SUCCESS] Generated '/tmp/tmpjx8lpteg/generated_test_rom.h' with 12 3D tactile nodes (const ROM).
 [C-VERIFY] Nodes=12 | MaxTangentOrthoErr=2.78e-17
 [SELF-TEST] PASSED: Generated C ROM header compiles and preserves 3D tangent orthogonality.
 ```
@@ -253,10 +258,12 @@ arm-none-eabi-size mcu_cortex_m7.o && riscv64-unknown-elf-size mcu_riscv64.o
 [MCU SIL TEST] PASSED: ISR & Ping-Pong DMA verified without OS dependencies.
 
    text    data     bss     dec     hex filename
-   7280       8    1425    8713    2209 mcu_cortex_m7.o
+   7304       8    1449    8761    2239 mcu_cortex_m7.o
    text    data     bss     dec     hex filename
-   6926       8    1421    8355    20a3 mcu_riscv64.o
+   6950       8    1445    8403    20d3 mcu_riscv64.o
 ```
+
+
 
 
 ## 5. Mathematical Foundations
