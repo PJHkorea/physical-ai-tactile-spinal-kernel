@@ -2,7 +2,8 @@
 
 A bare-metal, lock-free, **100% branchless real-time data-plane kernel** engineered for Physical AI, dexterous robotic hands, and non-planar tactile sensor arrays.
 
-Derived from the [FluxMesh neural bypass architecture]([https://github.com/PJHkorea/consciousness-auto-rotation-artificial-neural-bypass]), this kernel acts as a deterministic **spinal reflex layer** beneath high-level AI orchestrators (VLA / tensor planners). It isolates damaged tactile cells (`-99.0f`), reroutes signal flow along 3D curved surfaces via tangent-plane cross-product curl (`n × G`), and detects incipient object slip within **1 millisecond (1 kHz)** without dynamic allocation, transcendental functions (`exp`, `sqrt`, `acos`), or branching instructions.
+Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkorea/consciousness-auto-rotation-artificial-neural-bypass), this kernel acts as a deterministic **spinal reflex layer** beneath high-level AI orchestrators (VLA / tensor planners). It isolates damaged tactile cells (`-99.0f`), reroutes signal flow along 3D curved surfaces via tangent-plane cross-product curl (`n × G`), and detects incipient object slip within **1 millisecond (1 kHz)** without dynamic allocation, transcendental functions (`exp`, `sqrt`, `acos`), or branching instructions.
+
 
 ---
 
