@@ -46,6 +46,12 @@ def main() -> None:
     assert decay == 0.9999 and decay < 1.0, "Exponential decay stability bound violated!"
     print(f"[PASS] 3. VLA Gain Guard Verified          : Thresh={thresh}, Gain={gain}, Decay={decay}")
 
+    # 4. Verify full 3-tier pipeline execution from zero-copy NumPy simulator array
+    sim_pressures = np.linspace(10.0, 18.0, 16, dtype=np.float32)
+    safe_torque, slip_score, alive_cnt = zc_bridge.step_full_pipeline(sim_pressures, 1.50)
+    assert 0.0 <= safe_torque <= 4.50 and alive_cnt == 16
+    print(f"[PASS] 4. Full 3-Tier RL Pipeline Verified : Torque={safe_torque:.3f} Nm | Alive={alive_cnt}/16")
+
     print("----------------------------------------------------------------------------------------")
     print(" [RESULT] ALL ZERO-COPY BRIDGE TESTS PASSED")
     print("========================================================================================")
