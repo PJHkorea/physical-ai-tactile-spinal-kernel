@@ -251,8 +251,19 @@ int main(void) {
 #endif /* HOST_SIL_TEST */
 
 
-/*
-!python3 generate_topo_rom.py --demo --out tactile_topo_rom.h
-!gcc -O3 -Wall -DHOST_SIL_TEST mcu_firmware_port.c -lm -o mcu_sil_test && ./mcu_sil_test
-!apt-get update -qq && apt-get install -y -qq gcc-arm-none-eabi && arm-none-eabi-gcc -O3 -Wall -Werror -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -c mcu_firmware_port.c -o mcu_cortex_m7.o && arm-none-eabi-size mcu_cortex_m7.o
-*/
+/* ============================================================================
+ * Bare-Metal Cross-Compilation & Memory Footprint Verification Commands
+ * ============================================================================
+ * 1. Host Software-in-the-Loop (SIL) Verification:
+ *    gcc -O3 -Wall -I. -DHOST_SIL_TEST examples/mcu_firmware_port.c -lm -o mcu_sil_test && ./mcu_sil_test
+ *
+ * 2. ARM Cortex-M7 (Hard-Float FPU) Cross-Compile:
+ *    arm-none-eabi-gcc -O3 -Wall -Werror -I. -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -c examples/mcu_firmware_port.c -o mcu_cortex_m7.o
+ *
+ * 3. RISC-V RV64GC (64-bit Double-Precision FPU) Cross-Compile:
+ *    riscv64-unknown-elf-gcc -O3 -Wall -Werror -I. -march=rv64gc -mabi=lp64d -c examples/mcu_firmware_port.c -o mcu_riscv64.o
+ *
+ * 4. Inspect Flash (.text) & Static SRAM (.data + .bss) Footprints:
+ *    arm-none-eabi-size mcu_cortex_m7.o && riscv64-unknown-elf-size mcu_riscv64.o
+ * ============================================================================ */
+
