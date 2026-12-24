@@ -1,3 +1,5 @@
+# %%writefile test_zero_copy_bridge.py
+
 """
 test_zero_copy_bridge.py
 End-to-end verification script for the Zero-Copy, Read-Only Python/PyTorch VLA Bridge.
@@ -52,10 +54,22 @@ def main() -> None:
     assert 0.0 <= safe_torque <= 4.50 and alive_cnt == 16
     print(f"[PASS] 4. Full 3-Tier RL Pipeline Verified : Torque={safe_torque:.3f} Nm | Alive={alive_cnt}/16")
 
+    # 5. Verify in-place state reset preserves zero-copy pointer identity
+    zc_bridge.reset()
+    ptr_reset = zc_bridge.get_tactile_view().__array_interface__["data"][0]
+    assert ptr_reset == ptr1 and np.all(view1 == 0.0)
+    print(f"[PASS] 5. In-Place Reset Verified           : Addr=0x{ptr_reset:x} | Ch0={view1[0]:.4f}")
+
     print("----------------------------------------------------------------------------------------")
     print(" [RESULT] ALL ZERO-COPY BRIDGE TESTS PASSED")
     print("========================================================================================")
 
 
+
+
 if __name__ == "__main__":
     main()
+
+
+# !g++ -O3 -std=c++17 -shared -fPIC -I. $(python3 -m pybind11 --includes) zero_copy_bridge.cpp -o zc_bridge.so
+# !PYTHONPATH=. python3 test_zero_copy_bridge.py
