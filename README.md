@@ -263,6 +263,29 @@ arm-none-eabi-size mcu_cortex_m7.o && riscv64-unknown-elf-size mcu_riscv64.o
    6950       8    1445    8403    20d3 mcu_riscv64.o
 ```
 
+### Runtime VLA Gain Guard Unit Test (`test_gain_guards.c`)
+
+Verifies IEEE-754 `NaN` rejection and upper/lower stability clamping (`decay_rate < 1.0`) for runtime adaptive material gains:
+
+```bash
+gcc -O3 -Wall test_gain_guards.c -lm -o test_gain_guards && ./test_gain_guards
+```
+
+```text
+========================================================================================
+ [UNIT TEST] Runtime VLA Gain Guard & Stability Bounds Verification
+========================================================================================
+[PASS] 1. Valid VLA Preset Applied    -> Thresh=0.0800 | Gain=1.1000 | Decay=0.9900
+[PASS] 2. IEEE-754 NaN Rejected       -> State Preserved (Thresh=0.0800, Decay=0.9900)
+[PASS] 3. Upper Bound & Decay Clamped -> Thresh=10.0000 | Gain=10.0000 | Decay=0.9999 (< 1.0)
+[PASS] 4. Lower Bound Clamped         -> Thresh=0.0001 | Gain=0.0000 | Decay=0.0000
+----------------------------------------------------------------------------------------
+ [RESULT] ALL 4 VLA GAIN GUARD TESTS PASSED
+========================================================================================
+```
+
+
+---
 
 
 
