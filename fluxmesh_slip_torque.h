@@ -19,6 +19,14 @@
 #define FLUXMESH_DEFAULT_DECAY_RATE      0.995
 #define FLUXMESH_SURGE_WEIGHT            0.25
 
+/* Safe runtime parameter bounds guarding against high-level AI hallucinations */
+#define FLUXMESH_MIN_SLIP_THRESHOLD      1e-4
+#define FLUXMESH_MAX_SLIP_THRESHOLD      10.0
+#define FLUXMESH_MIN_GRIP_GAIN           0.0
+#define FLUXMESH_MAX_GRIP_GAIN           10.0
+#define FLUXMESH_MIN_DECAY_RATE          0.0
+#define FLUXMESH_MAX_DECAY_RATE          0.9999 /* Strictly < 1.0 to guarantee exponential stability */
+
 /* Numerical stability guards (division-by-zero and noise floor thresholds) */
 #define FLUXMESH_CROSS_DENOM_EPS         1e-12
 #define FLUXMESH_SURGE_DENOM_EPS         1e-6
@@ -54,6 +62,56 @@ static inline void fluxmesh_slip_ctrl_init(
     ctrl->slip_threshold   = FLUXMESH_DEFAULT_SLIP_THRESHOLD;
     ctrl->grip_gain        = FLUXMESH_DEFAULT_GRIP_GAIN;
     ctrl->decay_rate       = FLUXMESH_DEFAULT_DECAY_RATE;
+}
+
+/**
+ * @brief Safely updates runtime adaptive gains from high-level AI planners (VLA).
+ *        Rejects IEEE-754 NaN inputs and clamps parameters within bounded stability limits.
+ *
+ * @param ctrl            Pointer to slip torque controller state
+ * @param slip_threshold  New incipient slip trigger threshold
+ * @param grip_gain       New fast-grip corrective torque gain
+ * @param decay_rate      New slow-release exponential decay factor (clamped < 1.0)
+ * @return                true if valid parameters were applied, false if NaN was rejected
+ */
+static inline bool fluxmesh_slip_set_gains(
+    SlipTorqueController* const ctrl,
+    double slip_threshold,
+    double grip_gain,
+    double decay_rate
+) {
+    /* [GUARD 1] Reject IEEE-754 NaN inputs without corrupting active controller state */
+    if ((slip_threshold != slip_threshold) ||
+        (grip_gain != grip_gain) ||
+        (decay_rate != decay_rate)) {
+        return false;
+    }
+
+    /* [GUARD 2] Clamp slip threshold to prevent zero-threshold noise triggering */
+    if (slip_threshold < FLUXMESH_MIN_SLIP_THRESHOLD) {
+        slip_threshold = FLUXMESH_MIN_SLIP_THRESHOLD;
+    } else if (slip_threshold > FLUXMESH_MAX_SLIP_THRESHOLD) {
+        slip_threshold = FLUXMESH_MAX_SLIP_THRESHOLD;
+    }
+
+    /* [GUARD 3] Clamp grip gain to prevent inverted release or violent torque spikes */
+    if (grip_gain < FLUXMESH_MIN_GRIP_GAIN) {
+        grip_gain = FLUXMESH_MIN_GRIP_GAIN;
+    } else if (grip_gain > FLUXMESH_MAX_GRIP_GAIN) {
+        grip_gain = FLUXMESH_MAX_GRIP_GAIN;
+    }
+
+    /* [GUARD 4] Strictly bound decay_rate < 1.0 to prevent exponential torque divergence */
+    if (decay_rate < FLUXMESH_MIN_DECAY_RATE) {
+        decay_rate = FLUXMESH_MIN_DECAY_RATE;
+    } else if (decay_rate > FLUXMESH_MAX_DECAY_RATE) {
+        decay_rate = FLUXMESH_MAX_DECAY_RATE;
+    }
+
+    ctrl->slip_threshold = slip_threshold;
+    ctrl->grip_gain      = grip_gain;
+    ctrl->decay_rate     = decay_rate;
+    return true;
 }
 
 /**
@@ -165,5 +223,6 @@ static inline double fluxmesh_slip_torque_step(
 }
 
 #endif /* FLUXMESH_SLIP_TORQUE_H */
+
 
 
