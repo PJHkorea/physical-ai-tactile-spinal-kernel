@@ -397,6 +397,7 @@ int main(void) {{
     return (max_ortho_err < 1e-15) ? 0 : 1;
 }}
 """
+
         with open(c_test_path, "w", encoding="utf-8") as f:
             f.write(c_code)
 
@@ -418,3 +419,6 @@ int main(void) {{
 
 if __name__ == "__main__":
     main()
+
+
+# !python3 generate_topo_rom.py --self-test
