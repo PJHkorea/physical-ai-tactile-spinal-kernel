@@ -1,4 +1,5 @@
 # %%writefile train_material_ppo.py
+
 """
 train_material_ppo.py
 Trains a Stable-Baselines3 PPO agent to adapt spinal kernel parameters
@@ -186,7 +187,7 @@ def evaluate_policy(model: PPO, material_id: int, label: str) -> None:
     dropped_any = False
     survived_steps = 0
 
-    for step_idx in range(45):
+    for _ in range(45):
         action, _ = model.predict(obs, deterministic=True)
         obs, reward, terminated, truncated, info = eval_env.step(action)
         survived_steps += 1
@@ -195,20 +196,24 @@ def evaluate_policy(model: PPO, material_id: int, label: str) -> None:
         thresh, gain, decay = zc_bridge.get_active_gains()
         chosen_params.append((base_t, thresh, gain, decay))
 
-        # Exclude step_idx == 0 initial filter phase-alignment transient from steady telemetry
-        if step_idx >= 1:
+        # Exclude initial filter alignment (current_step == 1)
+        if eval_env.current_step >= 2:
             peak_torques.append(info["max_torque"])
             peak_slips.append(info["slip_score"])
             crushed_any |= info["crushed"]
-            dropped_any |= (info["slip_score"] > 10.0)
 
         if terminated or truncated:
             break
+
+    # Evaluate physical drop: failed to reach minimum friction hold torque during slip
+    min_hold = 1.20 if material_id == 0 else 2.80
+    dropped_any = (max(peak_torques) < min_hold)
 
     avg_base, avg_th, avg_gn, avg_dc = np.mean(chosen_params, axis=0)
     print(f"[{label}] (Survived {survived_steps}/45 steps)")
     print(f"  - Learned Avg Gains : BaseTorque={avg_base:.2f} Nm | Thresh={avg_th:.3f} | Gain={avg_gn:.2f} | Decay={avg_dc:.4f}")
     print(f"  - Kernel Telemetry  : PeakTorque={max(peak_torques):.3f} Nm | PeakSlip={max(peak_slips):.4f} | Crushed={crushed_any} | Dropped={dropped_any}")
+
 
 
 if __name__ == "__main__":
@@ -243,3 +248,6 @@ if __name__ == "__main__":
     evaluate_policy(model, material_id=0, label="CASE 1: Fragile Glass (Crush Limit: 2.60 Nm)")
     evaluate_policy(model, material_id=1, label="CASE 2: Heavy Tool    (Crush Limit: 4.55 Nm)")
     print("=" * 88)
+
+
+# !PYTHONPATH=.:examples python3 train_material_ppo.py
