@@ -157,7 +157,7 @@ gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
    └─ WatchCell(#5) Reroute:ACTIVE | 3D Curl=(-0.00459, +0.00000, -0.00336) | OrthoErr=0.0e+00
 ----------------------------------------------------------------------------------------
  [CLOSED-LOOP WCET] 100,000 Ticks (16-Ch 3D Mesh + Slip Torque Control)
- -> Avg Full-Loop Latency : 1266.77 ns / tick (1 kHz Budget Usage: 0.1267 %)
+ -> Avg Full-Loop Latency : 1210.53 ns / tick (1 kHz Budget Usage: 0.1211 %)
  -> Anti-DCE Sink         : 150546.328491
 ========================================================================================
 ```
@@ -190,8 +190,8 @@ gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_be
    └─ Per-Finger Torque: Thumb =6.00Nm(16/16) | Index =4.50Nm(16/16) | Middle=4.41Nm(13/16) | Ring  =3.80Nm(16/16) | Pinky =3.00Nm(16/16)
 ----------------------------------------------------------------------------------------------
  [80-CH MULTI-FINGER WCET] 100,000 Ticks (5 Fingers x 16-Ch + Orchestrator)
- -> Avg Full-Hand Latency : 6829.02 ns / tick (85.36 ns / 3D node)
- -> 1 kHz Budget Usage    : 0.6829 % (Budget: 1,000,000 ns)
+ -> Avg Full-Hand Latency : 7941.16 ns / tick (99.26 ns / 3D node)
+ -> 1 kHz Budget Usage    : 0.7941 % (Budget: 1,000,000 ns)
  -> Anti-DCE Sink         : 2160566.306741
 ==============================================================================================
 ```
