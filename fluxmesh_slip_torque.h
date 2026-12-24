@@ -1,3 +1,5 @@
+/* %%writefile fluxmesh_slip_torque.h */
+
 /**
  * @file fluxmesh_slip_torque.h
  * @brief Lock-Free, Branchless Incipient Slip Detector & Fast-Grip Torque Compensator.
@@ -21,6 +23,7 @@ typedef struct {
     bool         prev_any_reroute; /* 직전 틱 우회 전이 상태 (결함 오탐 마스킹용) */
 } SlipTorqueController;
 
+
 static inline void fluxmesh_slip_ctrl_init(
     SlipTorqueController* const ctrl,
     double max_safe_torque_nm
@@ -38,6 +41,7 @@ static inline void fluxmesh_slip_ctrl_init(
  * @brief 16채널(또는 N채널) 3D Curl 벡터 필드를 통합해 미끄러짐을 감지하고 파지 토크를 보정합니다.
  *
  * @param ctrl          미끄러짐 제어기 상태
+ * @param topo          ROM에 저장된 3D 센서 좌표 및 기하학 테이블
  * @param vecs          Layer 2에서 출력된 각 노드의 3D Curl 벡터 배열
  * @param nodes         Layer 2 노드 상태 배열 (결함 우회 플래그 확인용)
  * @param cells         Layer 1 셀 상태 배열 (생존 채널 카운트용)
@@ -47,6 +51,7 @@ static inline void fluxmesh_slip_ctrl_init(
  */
 static inline double fluxmesh_slip_torque_step(
     SlipTorqueController* const ctrl,
+    const MeshTopo3D_ROM* const topo,
     const MeshVec3D_64* const vecs,
     const MeshNode3D_64* const nodes,
     const TactileCell32* const cells,
@@ -63,7 +68,7 @@ static inline double fluxmesh_slip_torque_step(
     uint32_t alive = 0u;
     uint32_t reroute_acc = 0u;
 
-    /* 1. 무분기(Branchless) 3D 접평면 Curl 벡터 합산 (상수 시간 파이프라인 보장) */
+    /* 1. 무분기(Branchless) 3D 접평면 Curl 토크 모멘트(r x V) 합산 */
     for (uint16_t i = 0u; i < num_sensors; ++i) {
         uint32_t is_alive = (uint32_t)(!cells[i].isolated);
         double   w_alive  = (double)is_alive;
@@ -71,13 +76,15 @@ static inline double fluxmesh_slip_torque_step(
         alive       += is_alive;
         reroute_acc |= (is_alive & (uint32_t)nodes[i].rerouting);
 
-        net.dx += vecs[i].dx * w_alive;
-        net.dy += vecs[i].dy * w_alive;
-        net.dz += vecs[i].dz * w_alive;
+        /* 대칭 상쇄를 막기 위해 센서 위치 좌표(px, py, pz)와 Curl 벡터의 외적 모멘트 합산 */
+        net.dx += ((topo[i].py * vecs[i].dz) - (topo[i].pz * vecs[i].dy)) * w_alive;
+        net.dy += ((topo[i].pz * vecs[i].dx) - (topo[i].px * vecs[i].dz)) * w_alive;
+        net.dz += ((topo[i].px * vecs[i].dy) - (topo[i].py * vecs[i].dx)) * w_alive;
     }
 
-    bool any_reroute = (reroute_acc != 0u);
-    ctrl->active_cells = alive;
+    bool any_reroute    = (reroute_acc != 0u);
+    uint32_t prev_alive = ctrl->active_cells; /* 덮어쓰기 전 이전 생존 센서 수 백업 */
+    ctrl->active_cells  = alive;
 
     /* [FAIL-SAFE] 전체 센서의 50% 이상이 파괴되면 제어 불능으로 간주하고 안전 파지 유지 */
     if (alive < (num_sensors >> 1)) {
@@ -99,20 +106,27 @@ static inline double fluxmesh_slip_torque_step(
     double denom = (ctrl->prev_norm2 * curr_norm2) + 1e-12;
     double sin2_theta = cross_norm2 / denom;
 
-    /* 결함 우회가 방금 시작된 경계 틱(Edge) 또는 무접촉 미세 노이즈 구간 무분기 마스킹 */
-    bool is_valid_slip = (any_reroute == ctrl->prev_any_reroute) & (curr_norm2 >= 1e-9);
-    ctrl->slip_score   = (double)is_valid_slip * sin2_theta;
+    /* 추가: 방향 회전(sin2_theta) + 축방향 하향 미끄러짐 에너지 급변(surge) 통합 검출 */
+    double norm_diff   = curr_norm2 - ctrl->prev_norm2;
+    double surge_score = (norm_diff > 0.0) ? (norm_diff / (ctrl->prev_norm2 + 1e-6)) : 0.0;
+    double raw_slip    = sin2_theta + (surge_score * 0.25);
 
-    /* 3. 무분기 비대칭 래칫 토크 보정 (Fast-Grip, Slow-Release)
-     *    - 임계값(sin^2(theta) > 0.12, 약 20도 이상 급회전) 초과 시 즉각 파지력 증폭
-     *    - 안정화 시 0.995 계수로 부드럽게 원래 토크로 복귀 */
+    /* 결함 우회 전이 및 격리 채널 수 변화(16 -> 15) 틱 무분기 마스킹 */
+    bool is_valid_slip = (any_reroute == ctrl->prev_any_reroute) &
+                         (alive == prev_alive) &
+                         (curr_norm2 >= 1e-11); /* 정밀 임계치 완화 */
+
+    ctrl->slip_score   = (double)is_valid_slip * raw_slip;
+
+
+    /* 3. 무분기 비대칭 래칫 토크 보정 (Fast-Grip, Slow-Release) */
     const double SLIP_THRESHOLD = 0.12;
-    const double GRIP_GAIN      = 1.85; /* Nm per slip unit */
+    const double GRIP_GAIN      = 1.85;
 
     bool   is_slipping    = (ctrl->slip_score > SLIP_THRESHOLD);
     double excess         = is_slipping ? (ctrl->slip_score - SLIP_THRESHOLD) : 0.0;
     double boosted_torque = ctrl->torque_boost_nm + (excess * GRIP_GAIN);
-    double decayed_torque = ctrl->torque_boost_nm * 0.995; /* 1 kHz 기준 약 0.2초 시상수 감쇠 */
+    double decayed_torque = ctrl->torque_boost_nm * 0.995;
 
     ctrl->torque_boost_nm = is_slipping ? boosted_torque : decayed_torque;
 
