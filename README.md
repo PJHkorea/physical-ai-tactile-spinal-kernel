@@ -67,7 +67,9 @@ physical-ai-tactile-spinal-kernel/
 ├── multi_finger_demo.c          # 5-Finger (80-Ch) dexterous hand multi-cluster & orchestrator benchmark
 ├── test_gain_guards.c           # Unit verification for VLA runtime gain bounds & NaN rejection
 ├── examples/
-│   └── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
+│   ├── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
+│   ├── zero_copy_bridge.cpp     # Zero-copy, read-only Python/PyTorch (pybind11) VLA integration bridge
+│   └── test_zero_copy_bridge.py # Verification script for zero-copy pointer identity & VLA gain guards
 └── docs/
     └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
 ```
