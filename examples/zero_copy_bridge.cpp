@@ -1,4 +1,4 @@
-/* %%writefile zero_copy_bridge.cpp */
+%%writefile zero_copy_bridge.cpp
 
 
 /**
@@ -16,6 +16,7 @@
  */
 
 #include <cmath>
+#include <stdexcept>
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 
@@ -102,14 +103,21 @@ static void build_default_cylindrical_rom(void) {
     }
 }
 
+/* Resets all runtime filter, mesh, and slip controller states in-place */
+static void reset_runtime_states(void) {
+    for (int i = 0; i < BRIDGE_NUM_CHANNELS; ++i) {
+        fluxmesh_3d_cell_init(&g_cells[i]);
+        fluxmesh_3d_node_init(&g_nodes[i]);
+        g_tactile_layer1_out[i] = 0.0f;
+        g_tactile_layer2_vec[i] = { 0.0, 0.0, 0.0 };
+    }
+    fluxmesh_slip_ctrl_init(&g_slip_ctrl, 4.50);
+}
+
 static void ensure_init(void) {
     if (!g_initialized) {
         build_default_cylindrical_rom();
-        for (int i = 0; i < BRIDGE_NUM_CHANNELS; ++i) {
-            fluxmesh_3d_cell_init(&g_cells[i]);
-            fluxmesh_3d_node_init(&g_nodes[i]);
-        }
-        fluxmesh_slip_ctrl_init(&g_slip_ctrl, 4.50);
+        reset_runtime_states();
         g_initialized = true;
     }
 }
@@ -148,6 +156,12 @@ static py::tuple run_3tier_kernel(const float* raw_ptr, double base_torque_nm) {
 
 PYBIND11_MODULE(zc_bridge, m) {
     m.doc() = "Zero-copy read-only NumPy bridge for Physical AI Tactile Spinal Kernel";
+
+    /* 0. Deterministic in-place state reset for RL episode boundaries */
+    m.def("reset", []() {
+        ensure_init();
+        reset_runtime_states();
+    }, "Resets all runtime C kernel states in-place while preserving zero-copy pointers");
 
     /* 1. Scalar smoke-test helper (runs full 3-tier pipeline from synthetic scalar) */
     m.def("step_sim", [](float input_val) {
