@@ -70,7 +70,8 @@ physical-ai-tactile-spinal-kernel/
 │   ├── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
 │   ├── zero_copy_bridge.cpp     # Zero-copy, read-only Python/PyTorch (pybind11) VLA integration bridge
 │   ├── test_zero_copy_bridge.py # Verification script for zero-copy pointer identity & VLA gain guards
-│   └── gym_tactile_env.py       # Dual-rate (50 Hz RL <-> 1 kHz C kernel) Gymnasium environment
+│   ├── gym_tactile_env.py       # Dual-rate (50 Hz RL <-> 1 kHz C kernel) Gymnasium environment
+│   └── train_ppo_demo.py        # Fast Stable-Baselines3 PPO policy training demo over C spinal kernel
 └── docs/
     └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
 ```
