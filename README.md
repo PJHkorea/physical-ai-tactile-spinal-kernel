@@ -288,7 +288,7 @@ gcc -O3 -Wall test_gain_guards.c -lm -o test_gain_guards && ./test_gain_guards
 
 ### Zero-Copy Python / PyTorch VLA Bridge (`examples/zero_copy_bridge.cpp`)
 
-Exposes static C tactile buffers to high-level Python AI planners and RL simulators via `pybind11` read-only NumPy array views with zero `memcpy` overhead, executing the full 3-tier spinal reflex pipeline (`step_full_pipeline`) in-place:
+Exposes static C tactile buffers to high-level Python AI planners and RL simulators via `pybind11` read-only NumPy array views with zero `memcpy` overhead, executing the full 3-tier spinal reflex pipeline (`step_full_pipeline`) and episode resets (`reset`) in-place:
 
 ```bash
 # 1) Build pybind11 shared extension module
@@ -303,15 +303,15 @@ PYTHONPATH=. python3 examples/test_zero_copy_bridge.py
 ========================================================================================
  [BRIDGE TEST] Zero-Copy NumPy/PyTorch View & VLA Safety Guard Verification
 ========================================================================================
-[PASS] 1. Zero-Copy Memory Address Verified : 0x7c914ccc4ae0 | Ch0=5.9341
+[PASS] 1. Zero-Copy Memory Address Verified : 0x7e5a2ea8cae0 | Ch0=5.9341
 [PASS] 2. Read-Only Protection Verified      : Python write blocked
 [PASS] 3. VLA Gain Guard Verified          : Thresh=10.0, Gain=10.0, Decay=0.9999
 [PASS] 4. Full 3-Tier RL Pipeline Verified : Torque=1.500 Nm | Alive=16/16
+[PASS] 5. In-Place Reset Verified           : Addr=0x7e5a2ea8cae0 | Ch0=0.0000
 ----------------------------------------------------------------------------------------
  [RESULT] ALL ZERO-COPY BRIDGE TESTS PASSED
 ========================================================================================
 ```
-
 
 ---
 
