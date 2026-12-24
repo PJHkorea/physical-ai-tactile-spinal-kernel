@@ -60,10 +60,12 @@ physical-ai-tactile-spinal-kernel/
 ├── README.md                # Architecture overview, math formulation, and verification logs
 ├── fluxmesh_3d_core.h       # Layer 1 (32-bit cell filter) & Layer 2 (64-bit 3D tangent curl router)
 ├── fluxmesh_slip_torque.h   # Layer 3 (Branchless incipient slip detector & fast-grip torque compensator)
+├── generate_topo_rom.py     # Offline Python compiler converting CSV/URDF sensor meshes into const C ROM headers
 ├── main.c                   # 16-Ch cylindrical robot finger dual-telemetry & 100k-tick WCET benchmark
 ├── multi_finger_demo.c      # 5-Finger (80-Ch) dexterous hand multi-cluster & orchestrator benchmark
 └── docs/
     └── DERIVATION.md        # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
+
 
 ```
 
@@ -196,6 +198,28 @@ gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_be
 ==============================================================================================
 ```
 
+---
+
+### Offline 3D Topology ROM Compiler (`generate_topo_rom.py`)
+
+Pre-computes 6-neighbor Euclidean adjacency, inverse-square weights, and outward surface normals from raw `CSV` point clouds or standard `URDF` robot descriptions, emitting a zero-overhead `static const` C header for embedded deployment:
+
+```bash
+# 1) End-to-end self-test (synthetic 3D spherical cap -> normal estimation -> GCC C kernel check)
+python3 generate_topo_rom.py --self-test
+
+# 2) Generate ROM header from custom URDF or CSV sensor coordinates
+python3 generate_topo_rom.py --urdf robotic_hand.urdf --link-filter tactile --out hand_topo_rom.h
+```
+
+#### Self-Test Verification Output
+
+```text
+[SELF-TEST] Running End-to-End 3D ROM Generation & C Kernel Integration Test...
+[SUCCESS] Generated '/tmp/tmpre5ykzlg/generated_test_rom.h' with 12 3D tactile nodes (const ROM).
+[C-VERIFY] Nodes=12 | MaxTangentOrthoErr=2.78e-17
+[SELF-TEST] PASSED: Generated C ROM header compiles and preserves 3D tangent orthogonality.
+```
 ---
 
 ## 5. Mathematical Foundations
