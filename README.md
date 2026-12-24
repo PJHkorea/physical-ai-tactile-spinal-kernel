@@ -49,7 +49,7 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkor
 * **Zero-Branch Deterministic Execution (Constant-Time WCET):** All inner loops in `fluxmesh_3d_core.h` and `fluxmesh_slip_torque.h` eliminate `if/continue` jumps and short-circuit operators (`&&`, `||`) in favor of bitwise masks (`&`) and conditional moves (`cmov`). Execution latency remains invariant regardless of active fault counts.
 * **3D Curved Surface Curl Rerouting (`n × G`):** Instead of solving 3D partial differential equations on curved robotic links, Layer 2 computes the cross product between the pre-computed surface unit normal (`nx, ny, nz`) and the 3D spatial gradient (`gx, gy, gz`). This forces rerouted signals to flow strictly along the local tangent plane around damaged sensors (`TangentOrthoErr ≈ 0.0e+00`).
 * **Fault-Immune Incipient Slip Control:** By aggregating torque moments (`r × V`) across surviving nodes and masking topology transition ticks (`alive != prev_alive`), the controller distinguishes genuine physical object slip from sudden sensor destruction—preventing robotic grippers from crushing fragile objects when a sensor fails.
-* **Ultra-Low Thermal & Power Footprint:** All states fit inside FPU registers without heap allocation (`malloc`) or heavy math calls, consuming **~1.27 µs per tick** (`0.127%` of a 1 kHz real-time budget) on standard 64-bit processors.
+* **Ultra-Low Thermal & Power Footprint:** All states fit inside FPU registers without heap allocation (`malloc`) or heavy math calls, consuming **~1.27 µs per tick** (`0.121%` of a 1 kHz real-time budget) on standard 64-bit processors.
 
 ---
 
@@ -166,7 +166,7 @@ gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
 
 ### Multi-Finger (80-Ch) Dexterous Hand & Orchestrator Benchmark (`multi_finger_demo.c`)
 
-Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator**. When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~6.83 µs (`0.683%` of the 1 kHz budget)**.
+Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator**. When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~7.94 µs (`0.794%` of the 1 kHz budget)**.
 
 ```bash
 gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_bench
