@@ -1,5 +1,6 @@
 # %%writefile train_ppo_demo.py
 
+
 """
 train_ppo_demo.py
 Fast (~10s) Stable-Baselines3 PPO training demo over the dual-rate TactileSpinalEnv.
@@ -111,11 +112,13 @@ def main() -> None:
                 f"| VLA(Base={cmd_base:.2f}Nm, Thresh={cmd_thresh:.2f}, Gain={cmd_gain:.2f}) "
                 f"| OutTorque={info['safe_torque']:.3f}Nm | Slip={info['slip_score']:.4f}"
             )
+    env.close()
     print("=" * 88)
 
 
 if __name__ == "__main__":
     main()
+
 
 
 # !pip install -q stable-baselines3 && PYTHONPATH=. python3 train_ppo_demo.py
