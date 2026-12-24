@@ -65,6 +65,7 @@ physical-ai-tactile-spinal-kernel/
 ├── generate_topo_rom.py         # Offline Python compiler converting CSV/URDF sensor meshes into const C ROM headers
 ├── main.c                       # 16-Ch cylindrical robot finger dual-telemetry & 100k-tick WCET benchmark
 ├── multi_finger_demo.c          # 5-Finger (80-Ch) dexterous hand multi-cluster & orchestrator benchmark
+├── test_gain_guards.c           # Unit verification for VLA runtime gain bounds & NaN rejection
 ├── examples/
 │   └── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
 └── docs/
