@@ -1,3 +1,5 @@
+/* %%writefile main.c */
+    
 /**
  * @file main.c
  * @brief Complete 16-Ch 3D Tactile Verification: Micro 3D Curl + Macro Slip Torque & WCET
@@ -53,6 +55,9 @@ static void build_cylindrical_finger_rom(void) {
             finger_topo_rom[id].nx = norm[id][0];
             finger_topo_rom[id].ny = norm[id][1];
             finger_topo_rom[id].nz = norm[id][2];
+            finger_topo_rom[id].px = pos[id][0];
+            finger_topo_rom[id].py = pos[id][1];
+            finger_topo_rom[id].pz = pos[id][2];
 
             for (int k = 0; k < FLUXMESH_3D_MAX_NEIGHBORS; ++k) {
                 int nr = r + dr[k];
@@ -89,6 +94,8 @@ static inline uint64_t get_now_ns(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
 }
+
+
 
 int main(void) {
     build_cylindrical_finger_rom();
@@ -166,7 +173,7 @@ int main(void) {
 
         /* Layer 3: 미끄러짐 감지 및 토크 보정 */
         double cmd_torque = fluxmesh_slip_torque_step(
-            &torque_ctrl, layer2_vec, nodes, cells, NUM_SENSORS, BASE_TORQUE_NM
+            &torque_ctrl, finger_topo_rom, layer2_vec, nodes, cells, NUM_SENSORS, BASE_TORQUE_NM
         );
 
         /* 미시 3D 벡터 + 거시 토크 동시 출력 */
@@ -201,7 +208,7 @@ int main(void) {
             layer2_vec[i] = fluxmesh_3d_core_step(&nodes[i], &finger_topo_rom[i], layer1_out, NUM_SENSORS);
         }
         sink += fluxmesh_slip_torque_step(
-            &torque_ctrl, layer2_vec, nodes, cells, NUM_SENSORS, BASE_TORQUE_NM
+            &torque_ctrl, finger_topo_rom, layer2_vec, nodes, cells, NUM_SENSORS, BASE_TORQUE_NM
         );
     }
     uint64_t t1 = get_now_ns();
@@ -218,3 +225,7 @@ int main(void) {
 
     return 0;
 }
+
+
+
+/* !gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify */
