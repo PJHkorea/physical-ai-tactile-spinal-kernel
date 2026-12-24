@@ -56,10 +56,14 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com), this
 
 ```text
 physical-ai-tactile-spinal-kernel/
+├── README.md                # Architecture overview, math formulation, and verification logs
 ├── fluxmesh_3d_core.h       # Layer 1 (32-bit cell filter) & Layer 2 (64-bit 3D tangent curl router)
 ├── fluxmesh_slip_torque.h   # Layer 3 (Branchless incipient slip detector & fast-grip torque compensator)
 ├── main.c                   # 16-Ch cylindrical robot finger dual-telemetry & 100k-tick WCET benchmark
-└── README.md                # Architecture overview, math formulation, and verification logs
+├── multi_finger_demo.c      # 5-Finger (80-Ch) dexterous hand multi-cluster & orchestrator benchmark
+└── docs/
+    └── DERIVATION.md        # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
+
 ```
 
 ---
@@ -156,6 +160,48 @@ gcc -O3 -Wall main.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
  -> Anti-DCE Sink         : 150546.328491
 ========================================================================================
 ```
+
+### Multi-Finger (80-Ch) Dexterous Hand & Orchestrator Benchmark (`multi_finger_demo.c`)
+
+Scales the kernel across **5 independent 16-channel finger clusters (80 total 3D tactile nodes)** coordinated by a non-invasive **Hand Orchestrator**. When the Middle finger suffers a simultaneous 3-channel EMP fault (`77/80` active channels), the orchestrator automatically boosts the cooperative assist ratio (`CoOp: x1.045`) across healthy fingers to prevent object drop—executing the entire 80-channel closed-loop pipeline in **~6.83 µs (`0.683%` of the 1 kHz budget)**.
+
+```bash
+gcc -O3 -Wall multi_finger_demo.c -lm -o multi_finger_bench && ./multi_finger_bench
+```
+
+#### 80-Channel Multi-Finger Terminal Output
+
+```text
+
+!gcc -O3 -Wall multi_finger_demo.c -lm -o fluxmesh_3d_full_verify && ./fluxmesh_3d_full_verify
+==============================================================================================
+ [5-FINGER (80-CH) DEXTEROUS HAND] Multi-Cluster 3D Spinal Kernel & Orchestrator Verification
+==============================================================================================
+[Tick 015 | Balanced 5-Finger Grip] Alive:80/80 | MaxSlip: 0.000 | CoOp:x1.000 | HandTorque: 7.300 Nm
+   └─ Per-Finger Torque: Thumb =2.20Nm(16/16) | Index =1.50Nm(16/16) | Middle=1.50Nm(16/16) | Ring  =1.20Nm(16/16) | Pinky =0.90Nm(16/16)
+[Tick 031 | EVENT 1: Global Slip  ] Alive:80/80 | MaxSlip:37.733 | CoOp:x1.000 | HandTorque:21.800 Nm
+   └─ Per-Finger Torque: Thumb =6.00Nm(16/16) | Index =4.50Nm(16/16) | Middle=4.50Nm(16/16) | Ring  =3.80Nm(16/16) | Pinky =3.00Nm(16/16)
+[Tick 070 | EVENT 2: Middle Fault ] Alive:80/80 | MaxSlip: 0.000 | CoOp:x1.000 | HandTorque:20.750 Nm
+   └─ Per-Finger Torque: Thumb =5.72Nm(16/16) | Index =4.28Nm(16/16) | Middle=4.28Nm(16/16) | Ring  =3.61Nm(16/16) | Pinky =2.85Nm(16/16)
+[Tick 081 | EVENT 2: Middle Fault ] Alive:77/80 | MaxSlip: 0.109 | CoOp:x1.045 | HandTorque:21.711 Nm
+   └─ Per-Finger Torque: Thumb =6.00Nm(16/16) | Index =4.50Nm(16/16) | Middle=4.41Nm(13/16) | Ring  =3.80Nm(16/16) | Pinky =3.00Nm(16/16)
+[Tick 101 | EVENT 3: Fault + Slip ] Alive:77/80 | MaxSlip: 0.084 | CoOp:x1.045 | HandTorque:21.348 Nm
+   └─ Per-Finger Torque: Thumb =5.87Nm(16/16) | Index =4.39Nm(16/16) | Middle=4.47Nm(13/16) | Ring  =3.70Nm(16/16) | Pinky =2.92Nm(16/16)
+[Tick 130 | Co-op Recovery Hold   ] Alive:77/80 | MaxSlip: 3.772 | CoOp:x1.045 | HandTorque:21.711 Nm
+   └─ Per-Finger Torque: Thumb =6.00Nm(16/16) | Index =4.50Nm(16/16) | Middle=4.41Nm(13/16) | Ring  =3.80Nm(16/16) | Pinky =3.00Nm(16/16)
+----------------------------------------------------------------------------------------------
+ [80-CH MULTI-FINGER WCET] 100,000 Ticks (5 Fingers x 16-Ch + Orchestrator)
+ -> Avg Full-Hand Latency : 6829.02 ns / tick (85.36 ns / 3D node)
+ -> 1 kHz Budget Usage    : 0.6829 % (Budget: 1,000,000 ns)
+ -> Anti-DCE Sink         : 2160566.306741
+==============================================================================================
+```
+
+---
+
+## 5. Mathematical Foundations
+
+For full algebraic derivations, numerical stability bounds, and vector orthogonality proofs ($\vec{n} \cdot \vec{V}_{\text{curl}} = 0$), see **[docs/DERIVATION.md](docs/DERIVATION.md)**.
 
 ---
 
