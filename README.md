@@ -286,6 +286,31 @@ gcc -O3 -Wall test_gain_guards.c -lm -o test_gain_guards && ./test_gain_guards
 ========================================================================================
 ```
 
+### Zero-Copy Python / PyTorch VLA Bridge (`examples/zero_copy_bridge.cpp`)
+
+Exposes static C tactile buffers to high-level Python AI planners via `pybind11` read-only NumPy array views with zero `memcpy` overhead:
+
+```bash
+# 1) Build pybind11 shared extension module
+g++ -O3 -std=c++17 -shared -fPIC -I. $(python3 -m pybind11 --includes) \
+    examples/zero_copy_bridge.cpp -o zc_bridge.so
+
+# 2) Run zero-copy pointer identity, read-only flag & VLA gain guard verification
+PYTHONPATH=. python3 examples/test_zero_copy_bridge.py
+```
+
+```text
+========================================================================================
+ [BRIDGE TEST] Zero-Copy NumPy/PyTorch View & VLA Safety Guard Verification
+========================================================================================
+[PASS] 1. Zero-Copy Memory Address Verified : 0x795fcbc4b940 | Ch0=9.4904
+[PASS] 2. Read-Only Protection Verified      : Python write blocked
+[PASS] 3. VLA Gain Guard Verified          : Thresh=10.0, Gain=10.0, Decay=0.9999
+----------------------------------------------------------------------------------------
+ [RESULT] ALL ZERO-COPY BRIDGE TESTS PASSED
+========================================================================================
+```
+
 
 ---
 
