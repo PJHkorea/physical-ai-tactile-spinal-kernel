@@ -69,7 +69,8 @@ physical-ai-tactile-spinal-kernel/
 ├── examples/
 │   ├── mcu_firmware_port.c      # Bare-metal ARM Cortex-M / RISC-V firmware template (DMA ping-pong & WFI)
 │   ├── zero_copy_bridge.cpp     # Zero-copy, read-only Python/PyTorch (pybind11) VLA integration bridge
-│   └── test_zero_copy_bridge.py # Verification script for zero-copy pointer identity & VLA gain guards
+│   ├── test_zero_copy_bridge.py # Verification script for zero-copy pointer identity & VLA gain guards
+│   └── gym_tactile_env.py       # Dual-rate (50 Hz RL <-> 1 kHz C kernel) Gymnasium environment
 └── docs/
     └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
 ```
@@ -311,6 +312,31 @@ PYTHONPATH=. python3 examples/test_zero_copy_bridge.py
 ----------------------------------------------------------------------------------------
  [RESULT] ALL ZERO-COPY BRIDGE TESTS PASSED
 ========================================================================================
+```
+
+
+### Dual-Rate Gymnasium RL Environment (`examples/gym_tactile_env.py`)
+
+Wraps the 1 kHz bare-metal C spinal reflex kernel inside a 50 Hz `Gymnasium` environment (`20 substeps` per RL step) using persistent zero-copy views and in-place episode resets (`zc_bridge.reset()`):
+
+```bash
+PYTHONPATH=. python3 examples/gym_tactile_env.py
+```
+
+```text
+====================================================================================
+ [GYM ENV TEST] TactileSpinalEnv & Zero-Copy C Kernel Integration Check
+====================================================================================
+[PASS] 1. Gymnasium check_env() API Compliance Verified
+[PASS] 2. Zero-Copy Pointer & Read-Only Lock Preserved (Addr: 0x7f5d9af19ae0)
+  Step 05 | Alive: 16/16 | Slip: 0.7937 | Torque: 4.237 Nm | Reward: -1.485
+  Step 11 | Alive: 16/16 | Slip: 0.0782 | Torque: 3.972 Nm | Reward: +0.055
+  Step 20 | Alive: 16/16 | Slip: 0.0277 | Torque: 2.516 Nm | Reward: +0.628
+  Step 26 | Alive: 15/16 | Slip: 0.1240 | Torque: 2.127 Nm | Reward: +0.526
+[PASS] 3. Closed-Loop Slip Reflex & Apoptosis Fault Isolation Verified
+------------------------------------------------------------------------------------
+ [RESULT] ALL GYMNASIUM INTEGRATION TESTS PASSED
+====================================================================================
 ```
 
 ---
