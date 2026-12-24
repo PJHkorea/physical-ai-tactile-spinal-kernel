@@ -224,21 +224,25 @@ python3 generate_topo_rom.py --urdf robotic_hand.urdf --link-filter tactile --ou
 [SELF-TEST] PASSED: Generated C ROM header compiles and preserves 3D tangent orthogonality.
 ```
 ---
-
-### Bare-Metal Embedded MCU Porting (`mcu_firmware_port.c`)
+### Bare-Metal Embedded MCU Porting (`examples/mcu_firmware_port.c`)
 
 Provides a zero-RTOS firmware template engineered for **ARM Cortex-M4F/M7** and **RISC-V** microcontrollers. It combines lock-free ADC DMA ping-pong double buffering, a 1 kHz hardware timer ISR (`Priority 0`), hardware cycle profiling (`DWT_CYCCNT` / `rdcycle`), and deep-sleep power gating (`__WFI()`).
 
 ```bash
 # 1) Host Software-in-the-Loop (SIL) DMA & 1 kHz Timer ISR Simulation
-gcc -O3 -Wall -DHOST_SIL_TEST mcu_firmware_port.c -lm -o mcu_sil_test && ./mcu_sil_test
+gcc -O3 -Wall -I. -DHOST_SIL_TEST examples/mcu_firmware_port.c -lm -o mcu_sil_test && ./mcu_sil_test
 
-# 2) Bare-Metal ARM Cortex-M7 (Hard-Float FPU) Cross-Compilation & Memory Footprint
-arm-none-eabi-gcc -O3 -Wall -Werror -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -c mcu_firmware_port.c -o mcu_cortex_m7.o
-arm-none-eabi-size mcu_cortex_m7.o
+# 2) Bare-Metal ARM Cortex-M7 (Hard-Float FPU) Cross-Compilation
+arm-none-eabi-gcc -O3 -Wall -Werror -I. -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -c examples/mcu_firmware_port.c -o mcu_cortex_m7.o
+
+# 3) Bare-Metal RISC-V RV64GC (Double-Precision FPU) Cross-Compilation
+riscv64-unknown-elf-gcc -O3 -Wall -Werror -I. -march=rv64gc -mabi=lp64d -c examples/mcu_firmware_port.c -o mcu_riscv64.o
+
+# 4) Compare Flash (.text) & Static SRAM (.data + .bss) Footprints
+arm-none-eabi-size mcu_cortex_m7.o && riscv64-unknown-elf-size mcu_riscv64.o
 ```
 
-#### ARM Cortex-M7 Cross-Compile & SIL Verification Output
+#### Cross-Compile (ARM Cortex-M7 / RISC-V) & SIL Verification Output
 
 ```text
 [MCU SIL TEST] Simulating Hardware DMA Ping-Pong & 1 kHz Timer ISR...
@@ -250,6 +254,8 @@ arm-none-eabi-size mcu_cortex_m7.o
 
    text    data     bss     dec     hex filename
    7280       8    1425    8713    2209 mcu_cortex_m7.o
+   text    data     bss     dec     hex filename
+   6926       8    1421    8355    20a3 mcu_riscv64.o
 ```
 
 
