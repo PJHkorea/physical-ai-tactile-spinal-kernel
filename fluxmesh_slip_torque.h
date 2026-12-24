@@ -1,6 +1,6 @@
 /**
  * @file fluxmesh_slip_torque.h
- * @brief Lock-Free Incipient Slip Detector & Fast-Grip Torque Compensator.
+ * @brief Lock-Free, Branchless Incipient Slip Detector & Fast-Grip Torque Compensator.
  *        Uses 3D Tangent Curl Vector Spin without sqrt() or acos().
  */
 
@@ -29,7 +29,7 @@ static inline void fluxmesh_slip_ctrl_init(
     ctrl->prev_norm2       = 0.0;
     ctrl->slip_score       = 0.0;
     ctrl->torque_boost_nm  = 0.0;
-    ctrl->max_torque_nm    = max_safe_torque_nm;
+    ctrl->max_torque_nm    = (max_safe_torque_nm > 0.0) ? max_safe_torque_nm : 0.0;
     ctrl->active_cells     = 0u;
     ctrl->prev_any_reroute = false;
 }
@@ -53,30 +53,36 @@ static inline double fluxmesh_slip_torque_step(
     uint16_t num_sensors,
     double base_torque
 ) {
-    MeshVec3D_64 net = { 0.0, 0.0, 0.0 };
-    uint32_t alive = 0u;
-    bool any_reroute = false;
-
-    /* 1. 살아있는 센서들의 3D 접평면 Curl 벡터 합산 */
-    for (uint16_t i = 0u; i < num_sensors; ++i) {
-        if (cells[i].isolated) {
-            continue;
-        }
-        alive++;
-        if (nodes[i].rerouting) {
-            any_reroute = true;
-        }
-        net.dx += vecs[i].dx;
-        net.dy += vecs[i].dy;
-        net.dz += vecs[i].dz;
+    /* [GUARD] 상위 오케스트라의 기본 토크 지령 이상치(음수 또는 한계 초과) 사전 제한 */
+    double safe_base = (base_torque < 0.0) ? 0.0 : base_torque;
+    if (safe_base > ctrl->max_torque_nm) {
+        safe_base = ctrl->max_torque_nm;
     }
 
+    MeshVec3D_64 net = { 0.0, 0.0, 0.0 };
+    uint32_t alive = 0u;
+    uint32_t reroute_acc = 0u;
+
+    /* 1. 무분기(Branchless) 3D 접평면 Curl 벡터 합산 (상수 시간 파이프라인 보장) */
+    for (uint16_t i = 0u; i < num_sensors; ++i) {
+        uint32_t is_alive = (uint32_t)(!cells[i].isolated);
+        double   w_alive  = (double)is_alive;
+
+        alive       += is_alive;
+        reroute_acc |= (is_alive & (uint32_t)nodes[i].rerouting);
+
+        net.dx += vecs[i].dx * w_alive;
+        net.dy += vecs[i].dy * w_alive;
+        net.dz += vecs[i].dz * w_alive;
+    }
+
+    bool any_reroute = (reroute_acc != 0u);
     ctrl->active_cells = alive;
 
     /* [FAIL-SAFE] 전체 센서의 50% 이상이 파괴되면 제어 불능으로 간주하고 안전 파지 유지 */
     if (alive < (num_sensors >> 1)) {
         ctrl->slip_score = 0.0;
-        double safe_hold = base_torque + ctrl->torque_boost_nm;
+        double safe_hold = safe_base + ctrl->torque_boost_nm;
         return (safe_hold > ctrl->max_torque_nm) ? ctrl->max_torque_nm : safe_hold;
     }
 
@@ -93,26 +99,22 @@ static inline double fluxmesh_slip_torque_step(
     double denom = (ctrl->prev_norm2 * curr_norm2) + 1e-12;
     double sin2_theta = cross_norm2 / denom;
 
-    /* 결함 우회가 방금 시작된 경계 틱(Edge)에서는 토폴로지 재구성 회전을 미끄러짐으로 오탐하지 않도록 마스킹 */
-    bool reroute_transition = (any_reroute != ctrl->prev_any_reroute);
-    if (reroute_transition || curr_norm2 < 1e-9) {
-        ctrl->slip_score = 0.0;
-    } else {
-        ctrl->slip_score = sin2_theta;
-    }
+    /* 결함 우회가 방금 시작된 경계 틱(Edge) 또는 무접촉 미세 노이즈 구간 무분기 마스킹 */
+    bool is_valid_slip = (any_reroute == ctrl->prev_any_reroute) & (curr_norm2 >= 1e-9);
+    ctrl->slip_score   = (double)is_valid_slip * sin2_theta;
 
-    /* 3. 비대칭 래칫 토크 보정 (Fast-Grip, Slow-Release)
+    /* 3. 무분기 비대칭 래칫 토크 보정 (Fast-Grip, Slow-Release)
      *    - 임계값(sin^2(theta) > 0.12, 약 20도 이상 급회전) 초과 시 즉각 파지력 증폭
      *    - 안정화 시 0.995 계수로 부드럽게 원래 토크로 복귀 */
     const double SLIP_THRESHOLD = 0.12;
     const double GRIP_GAIN      = 1.85; /* Nm per slip unit */
 
-    if (ctrl->slip_score > SLIP_THRESHOLD) {
-        double excess = ctrl->slip_score - SLIP_THRESHOLD;
-        ctrl->torque_boost_nm += excess * GRIP_GAIN;
-    } else {
-        ctrl->torque_boost_nm *= 0.995; /* 1 kHz 기준 약 0.2초 시상수로 완만 감쇠 */
-    }
+    bool   is_slipping    = (ctrl->slip_score > SLIP_THRESHOLD);
+    double excess         = is_slipping ? (ctrl->slip_score - SLIP_THRESHOLD) : 0.0;
+    double boosted_torque = ctrl->torque_boost_nm + (excess * GRIP_GAIN);
+    double decayed_torque = ctrl->torque_boost_nm * 0.995; /* 1 kHz 기준 약 0.2초 시상수 감쇠 */
+
+    ctrl->torque_boost_nm = is_slipping ? boosted_torque : decayed_torque;
 
     /* 상태 업데이트 */
     ctrl->prev_net_curl    = net;
@@ -120,12 +122,13 @@ static inline double fluxmesh_slip_torque_step(
     ctrl->prev_any_reroute = any_reroute;
 
     /* 4. 최종 토크 클램핑 (하드웨어 모터 보호 및 물체 파손 방지) */
-    double final_torque = base_torque + ctrl->torque_boost_nm;
+    double final_torque = safe_base + ctrl->torque_boost_nm;
     if (final_torque > ctrl->max_torque_nm) {
-        final_torque = ctrl->max_torque_nm;
-        ctrl->torque_boost_nm = ctrl->max_torque_nm - base_torque;
+        final_torque          = ctrl->max_torque_nm;
+        ctrl->torque_boost_nm = ctrl->max_torque_nm - safe_base;
     } else if (final_torque < 0.0) {
-        final_torque = 0.0;
+        final_torque          = 0.0;
+        ctrl->torque_boost_nm = 0.0;
     }
 
     return final_torque;
