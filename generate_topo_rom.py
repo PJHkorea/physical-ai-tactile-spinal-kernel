@@ -1,5 +1,6 @@
-#!/usr/bin/env python3
 # %%writefile generate_topo_rom.py
+#!/usr/bin/env python3
+
 
 """
 @file generate_topo_rom.py
