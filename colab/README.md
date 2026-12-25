@@ -230,9 +230,7 @@ Click any section below to expand the reference terminal output from a standard 
   Tick 16 | ReadyBank=0 | Alive=16/16 | Slip=0.9773 | Torque=4.500 Nm | PWM=4095/4095
   Tick 25 | ReadyBank=1 | Alive=16/16 | Slip=0.0095 | Torque=4.411 Nm | PWM=4014/4095
 [MCU SIL TEST] PASSED: ISR & Ping-Pong DMA verified without OS dependencies.
-W: Skipping acquire of configured file 'main/source/Sources' as repository 'https://r2u.stat.illinois.edu/ubuntu noble InRelease' does not seem to provide it (sources.list entry misspelt?)
-   text	   data	    bss	    dec	    hex	filename
-   7304	      8	   1449	   8761	   2239	mcu_cortex_m7.o
+
 ```
 
 </details>
