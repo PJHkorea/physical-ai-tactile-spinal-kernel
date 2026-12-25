@@ -73,8 +73,10 @@ physical-ai-tactile-spinal-kernel/
 │   ├── gym_tactile_env.py       # Dual-rate (50 Hz RL <-> 1 kHz C kernel) Gymnasium environment
 │   ├── train_ppo_demo.py        # Fast Stable-Baselines3 PPO policy training demo over C spinal kernel
 │   └── train_material_ppo.py    # Material-adaptive PPO conditioning (Fragile Glass vs. Heavy Tool)
-└── docs/
-    └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
+├── docs/
+│   └── DERIVATION.md            # Mathematical proofs (Joseph Form, Padé [1/2], n×G curl, no-sqrt spin)
+└── colab/                       # 24-step Google Colab execution track reproducing all C, MCU, and RL demos
+
 ```
 
 
