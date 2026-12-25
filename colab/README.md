@@ -8,9 +8,10 @@ This directory provides **24 sequential cells (`01_` through `24_`)** designed t
 
 1. **Use Default CPU Runtime:** Open a fresh Google Colab notebook (`Runtime > Change runtime type > CPU`). No GPU accelerator is needed.
 2. **Execute Cells Sequentially (`01_` → `24_`):** Create separate code cells and copy-paste each file in numerical order.
-   * **Odd-numbered files (`01_`, `03_`, ...):** Write source files directly into `/content/` via `%%writefile`.
-   * **Even-numbered files (`02_`, `04_`, ...):** Compile, install dependencies, and execute verification benchmarks via `!` shell commands.
-3. **Flat Workspace Pathing:** Because all files are emitted into `/content/`, every compiler and Python import flag (`-I.`, `PYTHONPATH=.`) works out of the box without nested folder lookups.
+   * **Generator cells (`*_write_*.py`):** Write source files directly into `/content/` via `%%writefile`.
+   * **Execution cells (`*_run_*.py`, `*_build_*.py`, `*_install_*.py`):** Install dependencies, compile, and run verification benchmarks via `!` shell commands.
+3. **IPython Cell Snippets:** Files in this folder use Colab/IPython cell magics (`%%writefile`, `!`) for single-click execution inside notebook cells rather than standalone `python3` CLI invocation.
+4. **Flat Workspace Pathing:** Because all files are emitted into `/content/`, every compiler and Python import flag (`-I.`, `PYTHONPATH=.`) works out of the box without nested folder lookups.
 
 ---
 
@@ -37,7 +38,7 @@ Validates offline CAD/URDF geometry compilation and bare-metal firmware memory f
 * **`10_run_topo_rom_test.py`** — Runs `--self-test` (`MaxTangentOrthoErr ≈ 2.78e-17`) and emits `tactile_topo_rom.h`.
 * **`11_write_mcu_firmware_port.py`** — Emits `mcu_firmware_port.c` (lock-free DMA ping-pong & 1 kHz timer ISR firmware template).
 * **`12_run_mcu_sil_test.py`** — Runs host Software-in-the-Loop (SIL) simulation of DMA bank swaps and PWM torque output.
-* **`13_run_mcu_cross_size.py`** — Installs `gcc-arm-none-eabi` and `gcc-riscv64-unknown-elf`, cross-compiles with `-Wall -Werror`, and compares Flash/SRAM footprints (`~8.7 KB` ARM / `~8.4 KB` RISC-V).
+* **`13_run_mcu_cross_size.py`** — Installs `gcc-arm-none-eabi` and `gcc-riscv64-unknown-elf`, cross-compiles with `-Wall -Werror`, and compares Flash/SRAM footprints (`~8.55 KB` ARM / `~8.20 KB` RISC-V).
 
 ---
 
@@ -63,3 +64,4 @@ Trains dual-rate (`50 Hz` RL policy over `1 kHz` C kernel) Stable-Baselines3 PPO
 * **`22_run_train_ppo_demo.py`** — Installs `stable-baselines3` and runs baseline vs. trained PPO evaluation (`~20s` on CPU).
 * **`23_write_train_material_ppo.py`** — Emits `train_material_ppo.py` (19-D material-conditioned PPO: Fragile Glass vs. Heavy Tool).
 * **`24_run_train_material_ppo.py`** — Trains for 25,600 RL steps (`512,000` C ticks) and compares crush/drop avoidance across both materials.
+
