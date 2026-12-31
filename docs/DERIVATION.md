@@ -60,7 +60,7 @@ This guarantees that rerouted signal vectors remain strictly confined to the 3D 
 ## 3. Layer 3: Branchless Incipient Slip & Moment Aggregation
 
 ### 3.1 Rotational Moment Summation ($\vec{r} \times \vec{V}$)
-On symmetric 3D geometries (such as cylindrical robotic fingers), directly summing tangent curl vectors ($\sum \vec{V}_i$) causes diametrically opposed sensors to cancel out ($\sum \vec{V}_i \to \vec{0}$). Instead, we aggregate the net rotational moment around the coordinate origin using each sensor's 3D position $\vec{r}_i = (p_{x,i}, p_{y,i}, p_{z,i})$:
+On symmetric 3D geometries (such as cylindrical robotic fingers), directly summing tangent curl vectors ($\sum \vec{V}\_i$) causes diametrically opposed sensors to cancel out ($\sum \vec{V}\_i \to \vec{0}$). Instead, we aggregate the net rotational moment around the coordinate origin using each sensor's 3D position $\vec{r}_i = (p_{x,i}, p_{y,i}, p_{z,i})$:
 
 $$\vec{M}_t = \sum_{i=0}^{N-1} a_i \cdot (\vec{r}_i \times \vec{V}_{\text{curl}, i})$$
 
