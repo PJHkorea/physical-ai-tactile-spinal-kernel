@@ -402,14 +402,14 @@ Completed 25,600 RL steps (512,000 C kernel ticks) in 48.15 s
 
 ```text
 
-=== Production Kernel (fluxmesh_slip_torque.h) + Nonlinear Plant Sweep ===
-[PROD-KERNEL] mu=0.20 | k=   800 | PeakTrq=4.50Nm | Slip=  9.5mm | Crush=33.03/ 34.9mm -> [PASS (STABLE)]
-[PROD-KERNEL] mu=0.20 | k=  5000 | PeakTrq=4.50Nm | Slip=  4.1mm | Crush= 7.81/  5.6mm -> [WARN (CRUSHED)]
-[PROD-KERNEL] mu=0.20 | k= 18000 | PeakTrq=4.50Nm | Slip=  5.6mm | Crush= 2.75/  1.6mm -> [WARN (CRUSHED)]
-[PROD-KERNEL] mu=0.35 | k=   800 | PeakTrq=2.70Nm | Slip=  1.0mm | Crush=20.85/ 20.0mm -> [WARN (CRUSHED)]
-[PROD-KERNEL] mu=0.35 | k=  5000 | PeakTrq=2.49Nm | Slip=  1.7mm | Crush= 4.75/  3.2mm -> [WARN (CRUSHED)]
-[PROD-KERNEL] mu=0.35 | k= 18000 | PeakTrq=1.86Nm | Slip=  2.8mm | Crush= 1.21/  1.0mm -> [WARN (CRUSHED)]
-[PROD-KERNEL] mu=0.55 | k=   800 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush=14.06/ 16.0mm -> [PASS (STABLE)]
+== Production Kernel (fluxmesh_slip_torque.h) + Nonlinear Plant Sweep ===
+[PROD-KERNEL] mu=0.20 | k=   800 | PeakTrq=4.50Nm | Slip=  6.3mm | Crush=47.99/ 49.7mm -> [PASS (STABLE)]
+[PROD-KERNEL] mu=0.20 | k=  5000 | PeakTrq=4.50Nm | Slip=  3.5mm | Crush=12.55/  8.0mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.20 | k= 18000 | PeakTrq=4.50Nm | Slip=  3.5mm | Crush= 4.42/  2.2mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.35 | k=   800 | PeakTrq=2.52Nm | Slip=  1.0mm | Crush=27.57/ 28.4mm -> [PASS (STABLE)]
+[PROD-KERNEL] mu=0.35 | k=  5000 | PeakTrq=2.72Nm | Slip=  1.1mm | Crush= 7.57/  4.5mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.35 | k= 18000 | PeakTrq=2.30Nm | Slip=  2.0mm | Crush= 2.00/  1.3mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.55 | k=   800 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush=14.06/ 18.1mm -> [PASS (STABLE)]
 [PROD-KERNEL] mu=0.55 | k=  5000 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush= 2.25/  3.0mm -> [PASS (STABLE)]
 [PROD-KERNEL] mu=0.55 | k= 18000 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush= 0.62/  1.0mm -> [PASS (STABLE)]
   
