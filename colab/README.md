@@ -1,6 +1,6 @@
 # Google Colab Step-by-Step Execution Track (Free CPU Runtime)
 
-This directory provides **24 sequential cells (`01_` through `24_`)** designed to reproduce every benchmark, cross-compile check, zero-copy bridge verification, and PPO reinforcement learning demo in **under 60 seconds on a standard Google Colab CPU runtime**—with no GPU or manual path adjustments required.
+This directory provides **24 sequential cells (`01_` through `25_`)** designed to reproduce every benchmark, cross-compile check, zero-copy bridge verification, and PPO reinforcement learning demo in **under 60 seconds on a standard Google Colab CPU runtime**—with no GPU or manual path adjustments required.
 
 ---
 
@@ -27,6 +27,7 @@ Verifies the 3-layer branchless C engine, 16-channel single-finger telemetry, ru
 * **`06_run_test_gain_guards.py`** — Compiles and executes the 4 VLA safety boundary assertions.
 * **`07_write_multi_finger_demo.py`** — Emits `multi_finger_demo.c` (80-channel 5-finger dexterous hand & cooperative orchestrator).
 * **`08_run_multi_finger_demo.py`** — Compiles and runs the 80-channel multi-finger WCET benchmark (`~7.67 µs/tick`).
+* **`25_test_gravity_slip.py`** — Writes and runs the 9-case closed-loop nonlinear physical plant sweep (`test_gravity_slip.c`) modeling planetary gear backlash, Stribeck/Coulomb stiction, and Kelvin-Voigt viscoelastic deformation under gravity-aligned walking perturbations.
 
 ---
 
@@ -335,6 +336,24 @@ Completed 25,600 RL steps (512,000 C kernel ticks) in 46.05 s
   - Learned Avg Gains : BaseTorque=1.02 Nm | Thresh=0.369 | Gain=0.27 | Decay=0.9662
   - Kernel Telemetry  : PeakTorque=4.500 Nm | PeakSlip=19.8602 | Crushed=False | Dropped=False
 ========================================================================================
+```
+
+</details>
+
+### `25_test_gravity_slip.py` Output
+<details>
+<summary>View Terminal Output (Nonlinear Physical Plant Gravity-Slip Sweep)</summary>
+```text
+=== Production Kernel (fluxmesh_slip_torque.h) + Nonlinear Plant Sweep ===
+[PROD-KERNEL] mu=0.20 | k=   800 | PeakTrq=4.50Nm | Slip=  9.5mm | Crush=33.03/ 34.9mm -> [PASS (STABLE)]
+[PROD-KERNEL] mu=0.20 | k=  5000 | PeakTrq=4.50Nm | Slip=  4.1mm | Crush= 7.81/  5.6mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.20 | k= 18000 | PeakTrq=4.50Nm | Slip=  5.6mm | Crush= 2.75/  1.6mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.35 | k=   800 | PeakTrq=2.70Nm | Slip=  1.0mm | Crush=20.85/ 20.0mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.35 | k=  5000 | PeakTrq=2.49Nm | Slip=  1.7mm | Crush= 4.75/  3.2mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.35 | k= 18000 | PeakTrq=1.86Nm | Slip=  2.8mm | Crush= 1.21/  1.0mm -> [WARN (CRUSHED)]
+[PROD-KERNEL] mu=0.55 | k=   800 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush=14.06/ 16.0mm -> [PASS (STABLE)]
+[PROD-KERNEL] mu=0.55 | k=  5000 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush= 2.25/  3.0mm -> [PASS (STABLE)]
+[PROD-KERNEL] mu=0.55 | k= 18000 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush= 0.62/  1.0mm -> [PASS (STABLE)]
 ```
 
 </details>
