@@ -343,7 +343,9 @@ Completed 25,600 RL steps (512,000 C kernel ticks) in 46.05 s
 ### `25_test_gravity_slip.py` Output
 <details>
 <summary>View Terminal Output (Nonlinear Physical Plant Gravity-Slip Sweep)</summary>
+  
 ```text
+
 === Production Kernel (fluxmesh_slip_torque.h) + Nonlinear Plant Sweep ===
 [PROD-KERNEL] mu=0.20 | k=   800 | PeakTrq=4.50Nm | Slip=  9.5mm | Crush=33.03/ 34.9mm -> [PASS (STABLE)]
 [PROD-KERNEL] mu=0.20 | k=  5000 | PeakTrq=4.50Nm | Slip=  4.1mm | Crush= 7.81/  5.6mm -> [WARN (CRUSHED)]
@@ -354,6 +356,7 @@ Completed 25,600 RL steps (512,000 C kernel ticks) in 46.05 s
 [PROD-KERNEL] mu=0.55 | k=   800 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush=14.06/ 16.0mm -> [PASS (STABLE)]
 [PROD-KERNEL] mu=0.55 | k=  5000 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush= 2.25/  3.0mm -> [PASS (STABLE)]
 [PROD-KERNEL] mu=0.55 | k= 18000 | PeakTrq=0.45Nm | Slip=  0.0mm | Crush= 0.62/  1.0mm -> [PASS (STABLE)]
+  
 ```
 
 </details>
