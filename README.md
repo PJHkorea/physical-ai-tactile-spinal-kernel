@@ -32,8 +32,8 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkor
                                    ▼
 ┌──────────────────────────────────────────────────────────────────────────┐
 │ LAYER 3: Incipient Slip & Torque Compensator (fluxmesh_slip_torque.h)    │
-│  • Moment Aggregation      : Sums r × V moments to prevent symmetry null │
-│  • No-Sqrt Spin + Surge    : Detects micro-slip rotation & axial shift   │
+│  • Dual-Mode Aggregation   : Sums r × V moments & sum(V) gravity shear   │
+│  • No-Sqrt Spin & Cutoff   : Detects torsion + cuts boost on deceleration│
 │  • Fault-Immune Masking    : Suppresses false torque spikes on cell loss │
 │  • Asymmetric Ratchet      : Fast-grip boost + slow-release decay        │
 │  • Runtime Adaptive Gains  : VLA-tunable threshold/gain/decay per object │
@@ -41,17 +41,18 @@ Derived from the [FluxMesh neural bypass architecture](https://github.com/PJHkor
                                    │
                                    ▼
             [1 kHz Servo Actuator Torque Command (Clamped Nm)]
+
 ```
 
 ---
-
 ## 2. Core Engineering Principles
 
 * **Zero-Branch Deterministic Execution (Constant-Time WCET):** All inner loops in `fluxmesh_3d_core.h` and `fluxmesh_slip_torque.h` eliminate `if/continue` jumps and short-circuit operators (`&&`, `||`) in favor of bitwise masks (`&`) and conditional moves (`cmov`). Execution latency remains invariant regardless of active fault counts.
 * **3D Curved Surface Curl Rerouting (`n × G`):** Instead of solving 3D partial differential equations on curved robotic links, Layer 2 computes the cross product between the pre-computed surface unit normal (`nx, ny, nz`) and the 3D spatial gradient (`gx, gy, gz`). This forces rerouted signals to flow strictly along the local tangent plane around damaged sensors (`TangentOrthoErr ≈ 0.0e+00`).
-* **Fault-Immune Incipient Slip Control:** By aggregating torque moments (`r × V`) across surviving nodes and masking topology transition ticks (`alive != prev_alive`), the controller distinguishes genuine physical object slip from sudden sensor destruction—preventing robotic grippers from crushing fragile objects when a sensor fails.
+* **Dual-Mode Fault-Immune Incipient Slip Control:** Simultaneously aggregates 3D rotational moments (`r × V`) and gravity-aligned translational shear (`sum V`) with deceleration anti-crush gating (`0.99` hysteresis), while masking topology transition ticks (`alive != prev_alive`) so sudden sensor destruction never triggers false crushing spikes on fragile objects.
 * **VLA-Tunable Material Adaptation:** High-level vision-language-action (VLA) planners can dynamically update `slip_threshold`, `grip_gain`, `decay_rate`, and multi-finger cooperative assist ratios at runtime without stalling the 1 kHz loop—seamlessly switching between delicate objects (e.g., glassware) and heavy tools.
 * **Ultra-Low Thermal & Power Footprint:** All states fit inside FPU registers without heap allocation (`malloc`) or heavy math calls, consuming **~0.77 µs per tick** (`0.077%` of a 1 kHz real-time budget) on standard 64-bit processors and fitting within **~8.5 KB** on bare-metal MCUs.
+
 
 ---
 
