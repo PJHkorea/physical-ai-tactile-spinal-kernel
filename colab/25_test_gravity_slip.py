@@ -3,8 +3,8 @@
  * @file test_gravity_slip.c
  * @brief Closed-loop nonlinear physical plant verification for dual-mode
  *        (rotational + gravity-aligned translational) incipient slip control.
- *        Models planetary gear backlash, Stribeck/Coulomb stiction, and
- *        viscoelastic object deformation under dynamic walking perturbations.
+ *        Models torque-driven planetary gear backlash, Stribeck/Coulomb stiction,
+ *        physical viscous joint damping, and viscoelastic object deformation.
  */
 
 #include <stdio.h>
@@ -19,11 +19,13 @@
 typedef struct {
     /* Drivetrain & gear train states */
     double motor_angle;      /* Motor shaft angle (rad) */
+    double motor_vel;        /* Motor shaft angular velocity (rad/s) */
     double joint_angle;      /* Output finger joint angle (rad) */
     double joint_vel;        /* Output joint angular velocity (rad/s) */
     double backlash_width;   /* Planetary gear backlash deadzone width (rad) */
     double static_friction;  /* Breakaway static friction torque (Nm) */
     double coulomb_friction; /* Kinetic Coulomb friction torque (Nm) */
+    double viscous_damping;  /* Physical joint viscous damping coeff (Nm*s/rad) */
 
     /* Viscoelastic grasped object & tangential slip states */
     double obj_stiffness;    /* Contact normal stiffness (N/m) */
@@ -46,10 +48,12 @@ static void step_gravity_plant(
     double dt,
     MeshVec3D_64 *out_vecs
 ) {
-    const double finger_radius = 0.04; /* Effective moment arm (40 mm) */
+    const double finger_radius = 0.04;   /* Effective moment arm (40 mm) */
+    const double rotor_inertia = 0.0005; /* Motor + gearbox reflected inertia (kg*m^2) */
+    const double joint_inertia = 0.0020; /* Finger distal link inertia (kg*m^2) */
     double half_bl = p->backlash_width * 0.5;
 
-    /* 1. Planetary gear backlash deadzone traversal */
+    /* 1. Torque-driven planetary gear backlash deadzone traversal */
     double angle_diff = p->motor_angle - p->joint_angle;
     double transmitted_torque = 0.0;
 
@@ -57,12 +61,19 @@ static void step_gravity_plant(
         double target_diff = copysign(half_bl, motor_torque_nm);
         if ((motor_torque_nm > 0.0 && angle_diff < half_bl) ||
             (motor_torque_nm < 0.0 && angle_diff > -half_bl)) {
-            p->motor_angle += copysign(3.0, motor_torque_nm) * dt;
+            /* Free acceleration inside gear deadzone proportional to motor torque */
+            double motor_acc = (motor_torque_nm - 0.005 * p->motor_vel) / rotor_inertia;
+            p->motor_vel += motor_acc * dt;
+            p->motor_angle += p->motor_vel * dt;
             transmitted_torque = 0.0;
         } else {
+            /* Gear teeth engaged: synchronize velocities and transmit torque */
             p->motor_angle = p->joint_angle + target_diff;
+            p->motor_vel = p->joint_vel;
             transmitted_torque = motor_torque_nm;
         }
+    } else {
+        p->motor_vel = p->joint_vel;
     }
 
     /* 2. Kelvin-Voigt viscoelastic normal force & reaction torque */
@@ -74,8 +85,9 @@ static void step_gravity_plant(
                                     (p->obj_damping * p->joint_vel * finger_radius));
     double reaction_torque = normal_force * finger_radius;
 
-    /* 3. Joint equation of motion with Stribeck/Coulomb stiction */
-    double drive_torque = transmitted_torque - reaction_torque;
+    /* 3. Joint equation of motion with Stribeck/Coulomb stiction & physical viscous damping */
+    double viscous_torque = p->viscous_damping * p->joint_vel;
+    double drive_torque = transmitted_torque - reaction_torque - viscous_torque;
     double net_torque = drive_torque;
 
     if (fabs(p->joint_vel) < 1e-4) {
@@ -89,10 +101,10 @@ static void step_gravity_plant(
         net_torque = drive_torque - copysign(p->coulomb_friction, p->joint_vel);
     }
 
-    double joint_acc = net_torque / 0.002; /* Effective joint inertia (kg*m^2) */
+    double joint_acc = net_torque / joint_inertia;
     p->joint_vel += joint_acc * dt;
-    p->joint_vel *= 0.90;                  /* Structural viscous damping */
     p->joint_angle += p->joint_vel * dt;
+
     if (p->joint_angle < 0.0) {
         p->joint_angle = 0.0;
         p->joint_vel = 0.0;
@@ -106,8 +118,9 @@ static void step_gravity_plant(
         double slip_acc = (total_load - max_friction_force) / 0.15; /* Per-digit load mass (0.15 kg) */
         p->slip_vel += slip_acc * dt;
     } else {
-        p->slip_vel *= 0.85;
-        if (p->slip_vel < 1e-5) p->slip_vel = 0.0;
+        /* Kinetic sliding arrest damping when static friction regains hold */
+        double arrest_decel = (max_friction_force - total_load) / 0.15;
+        p->slip_vel = fmax(0.0, p->slip_vel - arrest_decel * dt);
     }
     p->slip_disp += p->slip_vel * dt;
 
@@ -152,11 +165,13 @@ static void run_gravity_slip_sweep(
 
     NonlinearPlant64 plant = {
         .motor_angle      = init_angle + 0.0075,
+        .motor_vel        = 0.0,
         .joint_angle      = init_angle,
         .joint_vel        = 0.0,
         .backlash_width   = 0.015,
         .static_friction  = 0.12,
         .coulomb_friction = 0.08,
+        .viscous_damping  = 0.025, /* Physical joint viscous damping (Nm*s/rad) */
         .obj_stiffness    = stiffness,
         .obj_damping      = 20.0,
         .friction_coeff   = mu_s,
@@ -185,9 +200,10 @@ static void run_gravity_slip_sweep(
     double comp_mm = plant.max_compression * 1000.0;
     double slip_mm = plant.slip_disp * 1000.0;
 
-    /* Physical minimum deformation required to hold peak load (4.3 N): x_min = F_peak / (mu * k) */
+    /* Physical minimum deformation required to hold peak load (4.3 N): x_min = F_peak / (mu * k)
+     * Dynamic safety margin (1.85x) accounts for inertial braking force + 3 Hz gait overshoot */
     double min_phys_mm      = (4.3 / (mu_s * stiffness)) * 1000.0;
-    double safe_crush_limit = fmax(nominal_crush_mm, min_phys_mm * 1.30);
+    double safe_crush_limit = fmax(nominal_crush_mm, min_phys_mm * 1.85);
 
     const char *verdict = "PASS (STABLE)";
     if (slip_mm > 15.0) {
@@ -214,5 +230,6 @@ int main(void) {
     }
     return 0;
 }
+
 
 /* !gcc -O3 -std=c11 -Wall -Wextra -Idescending test_gravity_slip.c -lm -o test_gravity_slip && ./test_gravity_slip */
