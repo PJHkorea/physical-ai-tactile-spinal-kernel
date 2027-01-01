@@ -1,6 +1,6 @@
 # Mathematical Derivation & Numerical Stability Analysis
 
-This document details the mathematical foundations behind the **Physical AI Tactile Spinal Kernel** (`fluxmesh_3d_core.h` and `fluxmesh_slip_torque.h`), explaining how heavy matrix operations, partial differential equations (PDEs), and transcendental functions are reduced into deterministic, branchless scalar arithmetic.
+This document details the mathematical foundations behind the **FluxMesh Physical AI Tactile Spinal Kernel** (`fluxmesh_3d_core.h` and `fluxmesh_slip_torque.h`), explaining how partial differential equations (PDEs), spatial signal routing, and transcendental functions are reduced into deterministic, branchless scalar arithmetic.
 
 ---
 
@@ -24,7 +24,6 @@ $$E = 0.01 \cdot (\text{raw\textunderscore in})^2$$
 
 $$\text{gate}(E) = \frac{E}{2} \cdot \frac{1}{1 + \frac{E^2}{12}} = \frac{6E}{12 + E^2}$$
 
-
 * **Low-to-Nominal Signal ($E \in [0.01, 1.0]$):** Matches the exact exponential curve within **$< 0.3\%$** error.
 * **Peak Sensitivity ($E = \sqrt{12} \approx 3.464$):** Achieves maximum gain response ($\frac{\sqrt{3}}{2} \approx 0.866$).
 * **Burst Noise Surge ($E \to \infty$):** Decays smoothly at $O(1/E)$, attenuating extreme impulse spikes by $> 99\%$ using only 3 multiplications, 1 addition, and 1 division.
@@ -34,7 +33,7 @@ $$\text{gate}(E) = \frac{E}{2} \cdot \frac{1}{1 + \frac{E^2}{12}} = \frac{6E}{12
 ## 2. Layer 2: 3D Curved Surface Tangent Curl Rerouting
 
 ### 2.1 Discrete 3D Spatial Gradient ($\vec{G}$)
-For a non-planar sensor mesh with pre-computed unit direction vectors $\vec{u}\_k = (u_{x,k}, u_{y,k}, u_{z,k})$ and inverse-square distance weights $w_k = 1 / d_k^2$ stored in ROM, the local 3D spatial gradient is accumulated across $K = 6$ fixed neighbors:
+For a non-planar sensor mesh with pre-computed unit direction vectors $\vec{u}_k = (u_{x,k}, u_{y,k}, u_{z,k})$ and inverse-square distance weights $w_k = 1 / d_k^2$ stored in ROM, the local 3D spatial gradient is accumulated across $K = 6$ fixed neighbors:
 
 $$
 \vec{G} = \sum_{k=0}^{5} m_k \cdot w_k \cdot S_k \cdot \vec{u}_k
@@ -57,21 +56,42 @@ This guarantees that rerouted signal vectors remain strictly confined to the 3D 
 
 ---
 
-## 3. Layer 3: Branchless Incipient Slip & Moment Aggregation
+## 3. Layer 3: Dual-Mode Incipient Slip & Asymmetric Ratchet
 
-### 3.1 Rotational Moment Summation ($\vec{r} \times \vec{V}$)
-On symmetric 3D geometries (such as cylindrical robotic fingers), directly summing tangent curl vectors ($\sum \vec{V}\_i$) causes diametrically opposed sensors to cancel out ($\sum \vec{V}\_i \to \vec{0}$). Instead, we aggregate the net rotational moment around the coordinate origin using each sensor's 3D position $\vec{r}_i = (p_{x,i}, p_{y,i}, p_{z,i})$:
+To prevent blind spots across different physical slip regimes without invoking `sqrt()` or `acos()`, the controller evaluates two orthogonal, square-root-free slip metrics in a single $O(1)$ pass: **rotational moment curl** (for eccentric/twisting slip) and **net translational shear** (for uniform gravity-aligned downward slip).
 
-$$\vec{M}_t = \sum_{i=0}^{N-1} a_i \cdot (\vec{r}_i \times \vec{V}_{\text{curl}, i})$$
+### 3.1 Rotational Moment & Translational Shear Summation
+On symmetric geometries under twisting loads, direct vector summation cancels out ($\sum \vec{V}_i \to \vec{0}$), whereas under pure vertical gravity slip, all tangent vectors align downward ($-\hat{z}$), leaving rotational angular spin near zero ($\sin^2\theta \to 0$). Therefore, both aggregates are computed simultaneously across active sensors ($a_i = \mathbb{I}(\neg\text{isolated}_i)$):
 
-where $a_i \in \{0, 1\}$ masks out isolated cells (`cells[i].isolated`).
+$$\vec{M}_t = \sum_{i=0}^{N-1} a_i \cdot (\vec{r}_i \times \vec{V}_{\text{curl}, i}), \qquad \vec{T}_t = \sum_{i=0}^{N-1} a_i \cdot \vec{V}_{\text{curl}, i}$$
 
-### 3.2 Square-Root-Free Spin & Surge Metric
-To detect incipient slip within 1 ms without `acos()` or `sqrt()`, we combine the squared sine of the angular rotation between consecutive moment vectors ($\vec{M}_{t-1}, \vec{M}_t$) with the normalized tangential energy surge:
+### 3.2 Square-Root-Free Spin, Surge & Anti-Crush Hysteresis
+1. **Rotational Slip Metric ($S_{\text{rot}}$):** Combines the squared sine of inter-tick moment rotation with normalized moment energy surge:
 
-$$\sin^2\theta = \frac{\|\vec{M}_{t-1} \times \vec{M}_t\|^2}{\|\vec{M}_{t-1}\|^2 \|\vec{M}_t\|^2 + \epsilon}, \quad \text{surge} = \max\left(0, \frac{\|\vec{M}_t\|^2 - \|\vec{M}_{t-1}\|^2}{\|\vec{M}_{t-1}\|^2 + \delta}\right)$$
+$$
+\sin^2\theta = \frac{\|\vec{M}_{t-1} \times \vec{M}_t\|^2}{\|\vec{M}_{t-1}\|^2 \|\vec{M}_t\|^2 + \epsilon}, \quad \text{surge} = \max\left(0, \frac{\|\vec{M}_t\|^2 - \|\vec{M}_{t-1}\|^2}{\|\vec{M}_{t-1}\|^2 + \delta}\right)
+$$
 
-$$\text{SlipScore} = \mathbb{I}_{\text{topo\textunderscore stable}} \cdot \left(\sin^2\theta + 0.25 \cdot \text{surge}\right)$$
+$$
+S_{\text{rot}} = \mathbb{I}_{\text{topo\textunderscore stable}} \cdot \mathbb{I}(\|\vec{M}_t\|^2 \ge M_{\min}^2) \cdot \left(\sin^2\theta + 0.25 \cdot \text{surge}\right)
+$$
 
-where $\mathbb{I}_{\text{topo\textunderscore stable}} \in \{0, 1\}$ is a branchless mask that suppresses false slip triggers on exact ticks where a sensor enters rerouting or permanent apoptosis isolation (`alive != prev_alive`).
+2. **Translational Slip Metric ($S_{\text{trans}}$) with Deceleration Cutoff:** To arrest vertical gravity creep while preventing over-crushing deformable objects once slip deceleration begins, translational boost is gated by a branchless hysteresis check ($\|\vec{T}_t\|^2 \ge 0.99 \|\vec{T}_{t-1}\|^2$):
 
+$$
+\mathbb{I}_{\text{trans}} = \mathbb{I}_{\text{topo\textunderscore stable}} \cdot \mathbb{I}(\|\vec{T}_t\|^2 > \theta_{\text{trans}}^2) \cdot \mathbb{I}(\|\vec{T}_t\|^2 \ge 0.99 \|\vec{T}_{t-1}\|^2)
+$$
+
+$$
+S_{\text{trans}} = \mathbb{I}_{\text{trans}} \cdot k_{\text{scale}} \left(\|\vec{T}_t\|^2 - \theta_{\text{trans}}^2\right)
+$$
+
+3. **Unified Slip Telemetry & Asymmetric Ratchet Stability:**
+
+$$\text{SlipScore}_t = S_{\text{rot}} + S_{\text{trans}}$$
+
+$$
+\tau_{\text{boost}, t} = \begin{cases} \min\big(\tau_{\max} - \tau_{\text{base}},\, \tau_{\text{boost}, t-1} + g_{\text{grip}} \cdot \Delta S_{\text{excess}}\big) & \text{if slipping} \\ \gamma_{\text{decay}} \cdot \tau_{\text{boost}, t-1} & \text{otherwise} \end{cases}
+$$
+
+where $\gamma_{\text{decay}} \in [0, 0.9999]$ is strictly bounded below unity to guarantee bounded-input bounded-output (BIBO) exponential decay during hold phases.
